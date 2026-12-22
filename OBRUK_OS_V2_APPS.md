@@ -142,7 +142,7 @@ const CAST_CATALOG = [
 ];
 ```
 
-### 5.2 İlk Parti 15 El Yapımı Karakter Matrisi (Görsel Olarak Doğrulanmış Etiketler!)
+### 5.2 İlk Parti 20 El Yapımı Karakter Matrisi (Görsel Olarak Doğrulanmış Etiketler!)
 
 | # | Dosya / ID | Önerilen Ad | `tie` | `glasses` | `hat` | `smiling` | `hood` | `mustache` | Kişilik | Varsayılan Risk |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
@@ -161,6 +161,11 @@ const CAST_CATALOG = [
 | 13 | `cast_13_kisa_hanim` | Merve "Parmakucu" (Kısa Hanım) | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | `SWEET` | `MUHAFAZAKAR` |
 | 14 | `cast_14_yaban_kopek` | Yaban Köpek (Hırıltı) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | `CHAOTIC` | `KUMARBAZ` |
 | 15 | `cast_15_boyunluklu_genc` | Plaza Kaan (Yaka Kartlı) | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | `SWEET` | `DENGELİ` |
+| 16 | `cast_16_ejder_kedi` | Kont Mırnav (Ejder-Tekir) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | `ARROGANT` | `AGRESİF` |
+| 17 | `cast_17_altin_goblin` | Cıngırak Gobi (Altın Goblin) | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | `CHAOTIC` | `KUMARBAZ` |
+| 18 | `cast_18_magara_adami` | Taş-Yürek Grog | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | `CALM` | `MUHAFAZAKAR` |
+| 19 | `cast_19_orgulu_cuce` | Maden Ustası Borin | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | `ARROGANT` | `DENGELİ` |
+| 20 | `cast_20_kravatli_iskelet` | Merhum Beyefendi (Kemalettin) | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | `SWEET` | `MUHAFAZAKAR` |
 
 > **Özel Görsel Kırpma Kuralı (`cast_13_kisa_hanim`):** Üstteki boşluğu **KESİNLİKLE kırpma veya yüze yakınlaştırma yapma!** Çerçevenin tamamı olduğu gibi korunmalıdır; böylece karakter hem kimlik fotoğrafında hem de gişe camında (soldan yürüyerek gelirken) tezgâhın altından **yalnızca kafasıyla seke seke** görünür!
 

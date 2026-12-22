@@ -192,7 +192,8 @@
     }
     /* Karakterin sözü: %35 imza (bu turda kullanılmadıysa), yoksa genel banka */
     function line(ctx, key, cat, extra) {
-      const own = (key !== 'islem' || !byId(ctx.id).islemTypes || byId(ctx.id).islemTypes.includes(ctx.type)) && signature(ctx.id, key);
+      const only = byId(ctx.id)[key + 'Types']; // islemTypes, girisTypes
+      const own = (!only || only.includes(ctx.type)) && signature(ctx.id, key);
       if (own) return { cat: 'IMZA', no: 0, text: own };
       return pick(cat, ctx, extra);
     }

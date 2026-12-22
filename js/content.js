@@ -25,7 +25,7 @@
 
   // ---------------------------------------------------------------- sabitler
   // Tek sürüm sabiti (GDD §1): küçük +0.01, orta-büyük +0.10, büyük sürüm +1.00
-  const GAME_VERSION = 'v0.38';
+  const GAME_VERSION = 'v0.39';
 
   const GAME = {
     title: 'MOR OBRUK BANKASI',

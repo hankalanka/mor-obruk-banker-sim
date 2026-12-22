@@ -1,12 +1,12 @@
-# Mor Obruk Bankası — 1.050+ Benzersiz Genel Müşteri Diyaloğu & 15 El Yapımı Karakter
+# Mor Obruk Bankası — 1.050+ Benzersiz Genel Müşteri Diyaloğu & 20 El Yapımı Karakter
 
 > **Kesin Kural:** Bu dosyadaki **1.050 genel müşteri diyaloğuna** 7 özel karakter (**Jahrein, Burhi, Swaggybark Normal/Fakir, Alper Çağlar, Burak Tut, Erlik**) ve onlara özgü şakalar **KESİNLİKLE DAHİL DEĞİLDİR.**  
-> **Kullanım:** `js/data/castPool.js` (15 el yapımı karakterin imza replikleri) ve `js/data/customerDialogues.js` (`shuffle-bag` tekrarsız genel replik havuzu).  
-> **Toplam:** 15 El Yapımı Karakter × 6 imza replik (`90` satır) + **21 kategori genel havuz (`1.050` benzersiz satır)** = **`1.140` benzersiz Türkçe replik**.
+> **Kullanım:** `js/data/castPool.js` (20 el yapımı karakterin imza replikleri) ve `js/data/customerDialogues.js` (`shuffle-bag` tekrarsız genel replik havuzu).  
+> **Toplam:** 20 El Yapımı Karakter × 6 imza replik (`120` satır) + **21 kategori genel havuz (`1.050` benzersiz satır)** = **`1.170` benzersiz Türkçe replik**.
 
 ---
 
-## BÖLÜM A — 15 EL YAPIMI MÜŞTERİ KARAKTERİ (90 İMZA REPLİĞİ)
+## BÖLÜM A — 20 EL YAPIMI MÜŞTERİ KARAKTERİ (120 İMZA REPLİĞİ)
 
 1. **`cast_01_bay_samsa` — Gregor "Bay" Samsa** (`tie:true, glasses:false, hat:false, smiling:false, hood:false`)
    - Giriş: "Sabah altı bacakla uyandım ama yine de gişeye yetiştim."
@@ -127,6 +127,46 @@
     - Onay: "Super! Bu işlemi done'a çektik, stakeholder'larıma immediately dönüyorum!"
     - Red: "Bu decision biraz demoralizing oldu, konuyu director seviyesine escalate edeceğim!"
     - Ekstra: "Bugün meeting üstüne meeting, kahvem 200 OBD ama synergy paha biçilemez!"
+
+16. **`cast_16_ejder_kedi` — Kont Mırnav (Ejder-Tekir)** (`tie:false, glasses:false, hat:false, smiling:false, hood:false`)
+    - Giriş: "Mırrr... Kulaklarımı diktim, hemen hazineme yakışır hizmet ver insan."
+    - İşlem: "Altın kasama 200 OBD'lik kâğıt koymam, bana parlak külçe çıkar."
+    - Arka Kasa: "Arka kasada fare mi kovalıyorsun? Bir nefesle fişlerini yakarım!"
+    - Onay: "Mırrr... Aferin fani, belki bugün koltuğunu tırmalamam."
+    - Red: "Tısss! Ejderha onuruma kırmızı damga mı?! Kuyruğumla evrakını deviririm!"
+    - Ekstra: "Madalyonuma UV tutma, o gerçek altın, sizin banknotlar gibi sahte değil."
+
+17. **`cast_17_altin_goblin` — Cıngırak Gobi (Altın Goblin)** (`tie:false, glasses:false, hat:false, smiling:true, hood:false`)
+    - Giriş: "Hihihi! Altın kokusu aldım! Bugün faizler kaç kat arttı bakalım?!"
+    - İşlem: "200 OBD'yi sikkeye çevir! Kâğıt erir ama altın gülümser hihihi!"
+    - Arka Kasa: "Hey! Arka kasadan şıngırtı geliyor! Bana da bir avuç getir!"
+    - Onay: "Şıngır şıngır onay! Cebim doldu, enflasyon bile beni yakalayamaz!"
+    - Red: "Neee?! Altınımı mı reddettin?! Keskin dişlerimle sıra fişini kemiririm!"
+    - Ekstra: "Gülümseme genelgesi benim en sevdiğim kural, zaten hep sırıtarak sayarım!"
+
+18. **`cast_18_magara_adami` — Taş-Yürek Grog** (`tie:false, glasses:false, hat:false, smiling:false, hood:false`)
+    - Giriş: "Hmph! Grog geldi. Grog'un kürkü sıcak, banka soğuk."
+    - İşlem: "Eskiden bir mamut üç taştı; şimdi yarım ekmek 200 OBD. Saçma."
+    - Arka Kasa: "Memur mağaraya mı kaçtı? Grog bekler ama Grog'un sopası sıkılır!"
+    - Onay: "İyi! Yeşil taş mühür güzel. Grog memnun, teşekkür!"
+    - Red: "Grog dürüst avcı! Niye kırmızı iz bastın?! Taş devrinde faiz yoktu!"
+    - Ekstra: "Kravat ne? Boyna bağlanan ince kürk mü? Grog'un postu yetmiyor mu?"
+
+19. **`cast_19_orgulu_cuce` — Maden Ustası Borin** (`tie:false, glasses:false, hat:false, smiling:false, hood:false`)
+    - Giriş: "Örgülü sakalım şahit olsun, bu şubede hakkımı bir kuruş yedirmem!"
+    - İşlem: "Maden altını teminatım hazır; faizi iki puan düşür, el sıkışalım!"
+    - Arka Kasa: "Arka kasada örs mü dövüyorsun evlat? Çabuk dön, ocağım soğuyor!"
+    - Onay: "İşte onurlu ticaret! Demir gibi sağlam anlaşma oldu memur!"
+    - Red: "Büyük İhanet Kitabı'na adını yazdım! Cüceye kırmızı damga vurulmaz!"
+    - Ekstra: "200 OBD'lik banknot tüy gibi hafif; para dediğin elinde ağır basacak!"
+
+20. **`cast_20_kravatli_iskelet` — Merhum Beyefendi (Kemalettin)** (`tie:true, glasses:false, hat:false, smiling:true, hood:false`)
+    - Giriş: "İyi günler azizim, ebedi istirahatimden taksit için teşrif ettim."
+    - İşlem: "Kravatım jilet, tebessümüm kalıcıdır; borcumu ödeyip mezara döneyim."
+    - Arka Kasa: "Hiç telaş etmeyiniz efendim, bendenizde sonsuz zaman mevcuttur."
+    - Onay: "Ziyadesiyle memnun oldum, ölsem de borçsuz ölürüm artık!"
+    - Red: "Ah ne talihsizlik... Kemiklerim sızladı, yarın tekrar dirilip geleyim."
+    - Ekstra: "Hayat sigortası mı? Korkarım o treni biraz kaçırdım azizim!"
 
 ---
 

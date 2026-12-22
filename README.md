@@ -2,7 +2,7 @@
 
 *Papers, Please* tarzında, 2D Pixel Art, modern-distopik ve kara mizahlı tek oyunculu bankacı simülasyonu (`ObrukOS` + Arka Kasa & Para Sayma Odası + `200 OBD` hiperenflasyon ekonomisi).
 
-- **Güncel Sürüm:** `v0.38`
+- **Güncel Sürüm:** `v0.39`
 - **Çalıştırma:** `index.html` dosyasını modern bir tarayıcıda doğrudan açın (bundler/sunucu gerektirmez).
 - **Lisans:** All Rights Reserved — bkz. [LICENSE](LICENSE).
 
@@ -24,5 +24,5 @@ Küçük (`+0.01` / `+0.001`) düzeltmeler bir sonraki **`+0.1`** veya **`+1.0`*
 - `DIALOGUE_DESIGN.md` — Karşılıklı diyalog, karşı teklif, upsell ve karakter senaryoları
 - `VAULT_AND_HUD_SPEC.md` — Diegetik HUD, sıra sistemi, `200 OBD` desteleri ve arka kasa şartnamesi
 - `OBRUK_OS_V2_APPS.md` — ObrukOS v2.0 (6 yeni uygulama) ve el yapımı müşteri kadrosu
-- `CUSTOMER_DIALOGUES_1000.md` — 1.050 genel + 90 imza replik
+- `CUSTOMER_DIALOGUES_1000.md` — 1.050 genel + 120 imza replik
 - `ARCHITECTURE.md` — Modül ve kod mimarisi

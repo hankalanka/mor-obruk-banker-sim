@@ -3,5 +3,6 @@
  "cast_07_haci_drip": {"enAcik":172,"tol":15},
  "cast_10_biyikli_ajan": {"tol":14,"yan":0.45},
  "cast_13_kisa_hanim": {"rects":{"left":[41,87,311,482],"front":[378,87,648,482],"right":[715,87,985,482]},"kose":0,"kimlik":[-29,0,329,395],"yan":1},
+ "cast_16_ejder_kedi": {"tol":14,"enKoyu":130},
  "cast_04_tavsan_adam": {"damgaAlt":116,"kubbe":{"left":[248,99,27,[222,170,172]],"front":[584,99,27,[222,170,172]],"right":[928,99,27,[222,170,172]]}}
 }

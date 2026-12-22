@@ -2,7 +2,7 @@
    Yeni karakter eklemek: 1) jpg'yi assets/cast/src/<id>.jpg olarak koy, 2) node tools/crop-cast.js <id>, 3) aşağıya bir obje ekle.
    Portre yolları id'den türer; istenirse portraits: { front, left, right } ile değiştirilir.
    visualTags görselle birebir aynı olmalı: kıyafet genelgeleri buna göre denetlenir (kapüşon başa geçirilmişse hat: true).
-   İsteğe bağlı: islemTypes (imza işlem repliğinin uyduğu işlem türleri), noTie (gişede kravat takılamaz), short (tezgâhın ardından seke seke görünür). 7 özel karakter buraya girmez. */
+   İsteğe bağlı: islemTypes / girisTypes (imza işlem / giriş repliğinin uyduğu işlem türleri), noTie (gişede kravat takılamaz), short (tezgâhın ardından seke seke görünür). 7 özel karakter buraya girmez. */
 (function () {
   'use strict';
   const FVD = (globalThis.FVD = globalThis.FVD || {});
@@ -202,6 +202,71 @@
         onay: 'Super! Bu işlemi done\'a çektik, stakeholder\'larıma immediately dönüyorum!',
         red: 'Bu decision biraz demoralizing oldu, konuyu director seviyesine escalate edeceğim!',
         ekstra: 'Bugün meeting üstüne meeting, kahvem 200 OBD ama synergy paha biçilemez!'
+      }
+    },
+    {
+      id: 'cast_16_ejder_kedi', name: 'Kont Mırnav (Ejder-Tekir)',
+      visualTags: { tie: false, glasses: false, hat: false, smiling: false, hood: false, mustache: false },
+      personality: 'ARROGANT', riskProfile: 'AGRESIF', allowedRoles: ALL, islemTypes: ['cekme'],
+      signatureDialogues: {
+        giris: 'Mırrr... Kulaklarımı diktim, hemen hazineme yakışır hizmet ver insan.',
+        islem: 'Altın kasama 200 OBD\'lik kâğıt koymam, bana parlak külçe çıkar.',
+        kasa: 'Arka kasada fare mi kovalıyorsun? Bir nefesle fişlerini yakarım!',
+        onay: 'Mırrr... Aferin fani, belki bugün koltuğunu tırmalamam.',
+        red: 'Tısss! Ejderha onuruma kırmızı damga mı?! Kuyruğumla evrakını deviririm!',
+        ekstra: 'Madalyonuma UV tutma, o gerçek altın, sizin banknotlar gibi sahte değil.'
+      }
+    },
+    {
+      id: 'cast_17_altin_goblin', name: 'Cıngırak Gobi (Altın Goblin)',
+      visualTags: { tie: false, glasses: false, hat: false, smiling: true, hood: false, mustache: false },
+      personality: 'CHAOTIC', riskProfile: 'KUMARBAZ', allowedRoles: ALL, islemTypes: ['cekme', 'yatirim'],
+      signatureDialogues: {
+        giris: 'Hihihi! Altın kokusu aldım! Bugün faizler kaç kat arttı bakalım?!',
+        islem: '200 OBD\'yi sikkeye çevir! Kâğıt erir ama altın gülümser hihihi!',
+        kasa: 'Hey! Arka kasadan şıngırtı geliyor! Bana da bir avuç getir!',
+        onay: 'Şıngır şıngır onay! Cebim doldu, enflasyon bile beni yakalayamaz!',
+        red: 'Neee?! Altınımı mı reddettin?! Keskin dişlerimle sıra fişini kemiririm!',
+        ekstra: 'Gülümseme genelgesi benim en sevdiğim kural, zaten hep sırıtarak sayarım!'
+      }
+    },
+    {
+      id: 'cast_18_magara_adami', name: 'Taş-Yürek Grog',
+      visualTags: { tie: false, glasses: false, hat: false, smiling: false, hood: false, mustache: false },
+      personality: 'CALM', riskProfile: 'MUHAFAZAKAR', allowedRoles: ALL,
+      signatureDialogues: {
+        giris: 'Hmph! Grog geldi. Grog\'un kürkü sıcak, banka soğuk.',
+        islem: 'Eskiden bir mamut üç taştı; şimdi yarım ekmek 200 OBD. Saçma.',
+        kasa: 'Memur mağaraya mı kaçtı? Grog bekler ama Grog\'un sopası sıkılır!',
+        onay: 'İyi! Yeşil taş mühür güzel. Grog memnun, teşekkür!',
+        red: 'Grog dürüst avcı! Niye kırmızı iz bastın?! Taş devrinde faiz yoktu!',
+        ekstra: 'Kravat ne? Boyna bağlanan ince kürk mü? Grog\'un postu yetmiyor mu?'
+      }
+    },
+    {
+      id: 'cast_19_orgulu_cuce', name: 'Maden Ustası Borin',
+      visualTags: { tie: false, glasses: false, hat: false, smiling: false, hood: false, mustache: false },
+      personality: 'ARROGANT', riskProfile: 'DENGELI', allowedRoles: ALL, islemTypes: ['kredi'],
+      signatureDialogues: {
+        giris: 'Örgülü sakalım şahit olsun, bu şubede hakkımı bir kuruş yedirmem!',
+        islem: 'Maden altını teminatım hazır; faizi iki puan düşür, el sıkışalım!',
+        kasa: 'Arka kasada örs mü dövüyorsun evlat? Çabuk dön, ocağım soğuyor!',
+        onay: 'İşte onurlu ticaret! Demir gibi sağlam anlaşma oldu memur!',
+        red: 'Büyük İhanet Kitabı\'na adını yazdım! Cüceye kırmızı damga vurulmaz!',
+        ekstra: '200 OBD\'lik banknot tüy gibi hafif; para dediğin elinde ağır basacak!'
+      }
+    },
+    {
+      id: 'cast_20_kravatli_iskelet', name: 'Merhum Beyefendi (Kemalettin)',
+      visualTags: { tie: true, glasses: false, hat: false, smiling: true, hood: false, mustache: false },
+      personality: 'SWEET', riskProfile: 'MUHAFAZAKAR', allowedRoles: ALL, girisTypes: ['yatirma'], islemTypes: ['yatirma'],
+      signatureDialogues: {
+        giris: 'İyi günler azizim, ebedi istirahatimden taksit için teşrif ettim.',
+        islem: 'Kravatım jilet, tebessümüm kalıcıdır; borcumu ödeyip mezara döneyim.',
+        kasa: 'Hiç telaş etmeyiniz efendim, bendenizde sonsuz zaman mevcuttur.',
+        onay: 'Ziyadesiyle memnun oldum, ölsem de borçsuz ölürüm artık!',
+        red: 'Ah ne talihsizlik... Kemiklerim sızladı, yarın tekrar dirilip geleyim.',
+        ekstra: 'Hayat sigortası mı? Korkarım o treni biraz kaçırdım azizim!'
       }
     }
     // Yeni karakter buraya
