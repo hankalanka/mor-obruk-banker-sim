@@ -51,7 +51,7 @@
     });
 
     function freshUi() {
-      ui = Object.assign(FVD.OSApps2.BLANK(), FVD.OSApps3.BLANK(), {
+      ui = Object.assign(FVD.OSApps2.BLANK(), FVD.OSApps3.BLANK(), FVD.OSApps4.BLANK(), {
         doc: 'id', crm: 'kimlik', crmTc: '', crmInput: '', crmBusy: false, sig: null, sigWarn: false, ledgerFilter: 'hepsi', ledgerSeen: false,
         mail: ui ? ui.mail : 'gelen', mailSel: null, vault: ui ? ui.vault : 'gun', comp: 'masak', compTc: '', tool: 'APPROVE', studio: null, reason: null,
         fxCur: 'LAV', fxUnits: '', fxRate: '', fxReason: null, fxSeen: true, notes: 'kanit'
@@ -513,11 +513,12 @@
 
     const kit = {
       el, add, btn, field, section, note, empty, tabs, stat, meter, tl, dots, money, pct, clock, parseNum, toast, flagButton, reasonButton, makeReject, codeCard, made, openApp, Audio, Content,
-      ui: () => ui, G, S, OS, cust, refresh: refreshAll, icons: () => renderIcons()
+      ui: () => ui, G, S, OS, cust, refresh: refreshAll, icons: () => renderIcons(), meta: host.meta
     };
     const v3 = FVD.OSApps3.create(kit);
     kit.personalTab = v3.personalTab;
-    Object.assign(apps, FVD.OSApps2.create(kit), v3);
+    kit.buyButton = v3.buyButton;
+    Object.assign(apps, FVD.OSApps2.create(kit), v3, FVD.OSApps4.create(kit));
 
     function reasonButton(r, selected, pick) {
       const proven = OS().state.matched.some(m => m.reasonId === r.id);
@@ -618,6 +619,8 @@
         else if (a.id === 'credit_engine' && !locked && OS().state.intel) badge('•', 'blue');
         else if (a.id === 'fx_market' && !locked && !ui.fxSeen) badge('!', 'red');
         else if (a.id === 'obruk_news' && !locked && freshNews()) badge(freshNews(), 'red');
+        else if (a.id === 'branch_tree' && !locked && s.yp >= 1 && FVD.Branch.TREE.some(t => { const n = G().hq.nextNode(t.id); return n && s.yp >= n.yp && s.cash >= n.cash; })) badge('+', '');
+        else if (a.id === 'boardroom_app' && !locked && (s.hq.scandal || (s.hq.vote && !s.hq.vote.result))) badge('!', 'red');
         else if (WORK[a.id] && !locked && cust() && cust().slip && cust().slip.type === WORK[a.id] && !OS().state.activeDecisionCode) badge('•', 'blue');
         return b;
       }));
@@ -691,7 +694,7 @@
       clearTimeout(queryTimer);
       ui = null;
       freshUi();
-      ['credit_engine', 'faction_net', 'fx_market', 'compliance_db', 'invest_desk', 'obruk_news', 'insurance_hub', 'tax_portal', 'safe_vault_os', 'life_market'].forEach(id => seenApps.delete(id));
+      ['credit_engine', 'faction_net', 'fx_market', 'compliance_db', 'invest_desk', 'obruk_news', 'insurance_hub', 'tax_portal', 'safe_vault_os', 'life_market', 'branch_tree', 'bank_contracts', 'boardroom_app'].forEach(id => seenApps.delete(id));
       OSLogic.APPS.forEach(a => wm.close(a.id));
     }
     function key(e) {                     // true: tuş tüketildi

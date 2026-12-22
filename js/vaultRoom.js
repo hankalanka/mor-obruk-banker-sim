@@ -123,6 +123,8 @@
       change();
       return yes();
     }
+    /* Operasyon dalı 2: sayılmış bütün 100'lükler tek tıkla bantlanır */
+    function bandAll() { return state.items.filter(i => i.counted && !i.banded && !i.own && i.n >= BUNDLE).filter(i => band(i.id).ok).length; }
     /* Aynı kupürün açık yığınları birleşir; 100'ü aşan kısım yerinde kalır */
     function merge(fromId, toId) {
       const a = find(fromId), b = find(toId);
@@ -163,7 +165,7 @@
         return;
       }
       if (state.machine !== 'running') return;
-      state.progress += dt / (COUNT_SECONDS * (api.pro() || (api.quick && api.quick()) ? PRO_FACTOR : 1));
+      state.progress += dt * (api.speed ? api.speed() : 1) / (COUNT_SECONDS * (api.pro() || (api.quick && api.quick()) ? PRO_FACTOR : 1));
       if (jamAt != null && state.progress >= jamAt) {
         jamAt = null;
         state.machine = 'jam';
@@ -255,7 +257,7 @@
     }
     startDay();
     return {
-      state, startDay, newCustomer, clear, layOwn, seize, take, putBack, unband, band, merge, feed, drop, unbag, tick, unjam, deliver, bank, find, busy, deposit,
+      state, startDay, newCustomer, clear, layOwn, seize, take, putBack, unband, band, bandAll, merge, feed, drop, unbag, tick, unjam, deliver, bank, find, busy, deposit,
       trayTotal: () => worth(state.bag), stockTotal: () => DENOMS.reduce((t, d) => t + d * (BUNDLE * state.stock.b[d] + state.stock.s[d]), 0)
     };
   }
@@ -325,13 +327,14 @@
     const fakeBox = el('div', 'vt-fakes'), fakeList = el('div', 'vt-fake-list');
     add(fakeBox, el('h3', '', 'SAHTE TEPSİSİ'), fakeList);
     const tape = el('div', 'vt-tape');
+    const autoBand = btn('vt-btn vt-autoband hidden', 'OTOMATİK BANTLA', () => { if (V().bandAll()) { Audio.play('bandWrap'); render(); } else deny('sayilmadi'); });
     tape.title = '100 yapraklık sayılmış yığının üstüne sürükleyin';
     add(tape, Art.tapeRoll(), el('b', '', 'KAĞIT BANT'));
     const table = el('div', 'vt-table'), hint = el('p', 'vt-hint'), ghost = el('div', 'vt-strip hidden');
     const tip = el('div', 'vt-tip'), voice = el('div', 'vt-voice');
     tip.setAttribute('role', 'status');
     voice.setAttribute('aria-live', 'polite');
-    root.replaceChildren(Art.vaultScene(), bar, shelf, machine, bagBox, fakeBox, tape, hint, table, ghost, tip, voice, btn('turn-strip', '↻ ÖNE DÖN: GİŞE & MÜŞTERİ PENCERESİ (S)', () => host.onExit()));
+    root.replaceChildren(Art.vaultScene(), bar, shelf, machine, bagBox, fakeBox, tape, autoBand, hint, table, ghost, tip, voice, btn('turn-strip', '↻ ÖNE DÖN: GİŞE & MÜŞTERİ PENCERESİ (S)', () => host.onExit()));
 
     function knock() { if (V().unjam()) Audio.play('tap'); }
     function deny(reason) {
@@ -552,6 +555,8 @@
       undo.classList.toggle('hidden', !st.bag.length);
       fakeBox.classList.toggle('hidden', !pro && !st.fakeTray.length);
       fakeList.replaceChildren(...st.fakeTray.slice(0, 3).map(i => Art.pile(i.d, i.n, false)), el('b', '', st.fakeTray.length ? tl(FVD.Vault.worth(st.fakeTray)) : 'boş'));
+      autoBand.classList.toggle('hidden', !G().hq.has('operasyon', 2));
+      autoBand.disabled = !st.items.some(i => i.counted && !i.banded && !i.own && i.n >= BUNDLE);
       hint.textContent = advice(st, due, own, total, pro);
       time();
     }

@@ -358,7 +358,7 @@
       while (s.drain >= DRAIN_EVERY && s.active && !s.frozen) {
         s.drain -= DRAIN_EVERY;
         const before = s.mood;
-        setPatience(s.patience - DRAIN_AMOUNT * s.drainMul);
+        setPatience(s.patience - DRAIN_AMOUNT * s.drainMul * (host.drain ? host.drain() : 1));
         if (s.mood !== before && s.mood !== 'EXPLODE' && s.warned !== s.mood) {
           s.warned = s.mood;
           say(tpl(s.mood === 'TENSE' ? 'tense' : 'impatient'));

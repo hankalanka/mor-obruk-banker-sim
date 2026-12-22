@@ -515,3 +515,18 @@ Art ekleri: yukarıdakiler + `goblinFx() bell() queueLed(no)`.
 - **Kayıt:** `engine.snapshot()` yalnız `brief` evresinde çalışır, sabahın görüntüsüdür; `restore(data)` eksik alanları varsayılanla doldurur. Yeni durum alanı eklemek için `state` başlangıcına yazmak yeter. Koşu bitince otomatik kayıt silinir, slotlar kalır. Kariyer artık `obruk_meta.career` içindedir; eski `mor-obruk-kariyer` ilk açılışta taşınır.
 - **Eğitim:** `tutorial.event(tip, veri)` motor olaylarını dinler, `frame()` halkayı yerleştirir. İlk müşteri `world.tutorial` ile gelir: temiz, 20.000 OBD, sabrı azalmaz.
 - **Olaylar:** `PERSONAL_ORDER_FILLED`, `LIFE_TIER_UPGRADED`, `SEASON_CHANGED`, `GAME_SAVED`, `marketTick`, `luxury`, `sip`.
+
+## 32. v0.50: şube yönetimi (`OBRUK_OS_V3_ENDGAME_SPEC.md` §1.2-1.4, §5)
+
+**Yeni dosyalar:** `js/branch.js` (`FVD.Branch`: bütün veri ve kurallar, DOM'suz; career.js'ten önce), `js/osApps4.js` (`branch_tree`, `bank_contracts`, `boardroom_app`; toplam 20 uygulama).
+
+- **Durum:** her şey `state.hq` içindedir (`FVD.Branch.blank()`), kayda kendiliğinden girer; YP `state.yp`. Motor `engine.hq` üzerinden konuşur.
+- **Ölçüler:** `career.add` sarılıdır: kariyer sayacını artıran her çağrı `hq.bump(key, n)` ile hedef ve kontratları da besler. Ek ölçüler: offers, credit, counts, fx, strikes.
+- **Gün akışı:** `hq.morning()` (hedef, teklif, oylama, skandal) `morning` içinde; `hq.evening()` (oy, skandal, boss, kontrat, kâr payı, maaş, arbitraj) `closeBooks` içinde bir kez. Davalardan çıkan ihtar `strike('dava')`.
+- **Etkiler:** `hq.has(dal, kademe)`, `hq.staff(id)`, `hq.teaOn(id)`, `hq.mod(anahtar)` ilgili satırlarda sorulur; ayrı etki tablosu yoktur. Çarpanlar: salary, absurd, bonus, drain (kurul kararı, 4 gün).
+- **Çift kuyruk:** `hq.overtime` > 0 iken 17:00'de evre `shift` kalır, saat durur; çağrılan her müşteri bir hak düşer, 20 sn boş kalırsa kapanır.
+- **Üçüncü ihtar:** `fired()`; %100 hissede ceza + sıfırlama. `strike` önce `hq.pardon()` sorar (stajyer affı, İhtar Sigortası).
+- **Boss:** `FVD.Branch.bossOf(day)` saf fonksiyondur, her 5 günde bir döner. Üreteç müşteri karışımını, `getDay` devalüasyon mesajını buradan alır.
+- **Miras:** `over` olayı `legacy` ve `runId` taşır; main.js farkı `obruk_meta`ya yazar, aynı koşu iki kez miras bırakmaz. Dükkân yeni kariyer ekranındadır.
+- **Çay molası:** 12:30'da `hq.tea.due`; gişe boşalınca `openTea()` → `drinkTea(ids)`.
+- **Olaylar:** `UPGRADE_NODE_BOUGHT`, `GOAL_COMPLETED`, `CONTRACT_SETTLED`, `EQUITY_PURCHASED`, `SCANDAL_TRIGGERED`, `TEA_BREAK_OPENED`, `voteResult`, `bossResult`, `ownerSaved`, `assisted`, `guarded`, `overtime`, `billWarning`.

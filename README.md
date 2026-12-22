@@ -2,7 +2,7 @@
 
 *Papers, Please* tarzında, 2D Pixel Art, modern-distopik ve kara mizahlı tek oyunculu bankacı simülasyonu (`ObrukOS` + Arka Kasa & Para Sayma Odası + `200 OBD` hiperenflasyon ekonomisi).
 
-- **Güncel Sürüm:** `v0.40`
+- **Güncel Sürüm:** `v0.50`
 - **Çalıştırma:** `index.html` dosyasını modern bir tarayıcıda doğrudan açın (bundler/sunucu gerektirmez).
 - **Lisans:** All Rights Reserved — bkz. [LICENSE](LICENSE).
 

@@ -567,6 +567,15 @@
       chime(v, 0.27, 1047, 0.26, 0.6);
       for (let i = 0; i < 4; i++) tone(v, { at: 0.34 + i * 0.05, f: rand(2600, 3900), vol: 0.07, a: 0.001, dec: 0.07 });
     },
+    // Kurul tokmağı: iki tok vuruş, salon uğultusu
+    scandalGavel(v) {
+      [0, 0.24].forEach(function (at, i) {
+        noise(v, { at: at, filter: 'lowpass', f: 1900, to: 320, vol: 0.9 - i * 0.12, a: 0.001, dec: 0.07 });
+        tone(v, { at: at, f: 310, to: 128, glide: 0.06, type: 'triangle', vol: 0.75 - i * 0.1, a: 0.001, dec: 0.17 });
+        tone(v, { at: at, f: 640, to: 420, vol: 0.2, a: 0.001, dec: 0.06 });
+      });
+      noise(v, { at: 0.3, f: 520, to: 380, q: 0.7, vol: 0.16, a: 0.18, hold: 0.25, dec: 0.5 });
+    },
     // Höpürdetme ve bardağın tabağa konması
     teaSip(v) {
       noise(v, { f: 1100, to: 2700, q: 2.2, vol: 0.4, a: 0.08, hold: 0.16, dec: 0.09 });
@@ -601,7 +610,8 @@
     sfx_newspaper_flip: 'newspaperFlip',
     sfx_stop_loss_trigger: 'stopLoss',
     sfx_upgrade_buy: 'upgradeBuy',
-    sfx_tea_sip: 'teaSip'
+    sfx_tea_sip: 'teaSip',
+    sfx_scandal_gavel: 'scandalGavel'
   };
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
@@ -609,7 +619,7 @@
   const LIMIT = {
     paper: 90, key: 35, copy: 60, tap: 300, parrot: 350, tension: 1200, phone: 900,
     queueDing: 250, footsteps: 700, cashCounter: 300, cashCounterPro: 200, machineJam: 300, fakeBeep: 300,
-    neckBreath: 1800, glassThud: 110, bundle: 45, bandRip: 90, bandWrap: 150, bagDrop: 90, turn: 200, drawer: 120, shout: 450, newspaperFlip: 300, stopLoss: 500, upgradeBuy: 150, teaSip: 600
+    neckBreath: 1800, glassThud: 110, bundle: 45, bandRip: 90, bandWrap: 150, bagDrop: 90, turn: 200, drawer: 120, shout: 450, newspaperFlip: 300, stopLoss: 500, upgradeBuy: 150, teaSip: 600, scandalGavel: 700
   };
   const DEFAULT_LIMIT = 25;
 

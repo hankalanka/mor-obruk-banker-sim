@@ -75,6 +75,7 @@
     $('hud-circulars').replaceChildren(...(rules.length ? rules.map(t => el('p', '', t)) : [el('p', '', 'Bugün özel genelge yok.')]), ...(s.rules && s.rules.minScore ? [el('p', '', 'Asgari kredi skoru: ' + s.rules.minScore)] : []));
     factionHud();
     clock();
+    bossHud();
     decor();
     pcStatus();
   }
@@ -84,6 +85,16 @@
       g.querySelector('.fg-num').textContent = value;
       g.querySelector('.fg-bar').firstElementChild.style.width = value + '%';
     });
+  }
+  /* Boss günü ve çift kuyruk sayacı üst şeritte */
+  function bossHud() {
+    const s = game.state, boss = s.dayInfo && s.dayInfo.boss, box = $('hud-boss'), on = !!boss && !!s.today && s.phase !== 'brief';
+    box.classList.toggle('hidden', !on);
+    if (!on) return;
+    const [a, b] = boss.progress(s.today), won = boss.done(s.today);
+    box.title = boss.need;
+    box.classList.toggle('won', won);
+    box.replaceChildren(el('span', 'tb-label', 'BOSS'), el('span', '', boss.name + ' ' + (won ? '✓' : a + '/' + b)));
   }
   /* Satın alınan lüksler gişede görünür */
   function decor() {
@@ -652,7 +663,7 @@
   }
 
   /* ---------- müşteri ---------- */
-  function onCustomer({ customer: c, messy, factor }) {
+  function onCustomer({ customer: c, messy, factor, quick }) {
     busy = true;
     hideFax();
     clearDesk();
@@ -664,8 +675,10 @@
     queueLed(true);
     customerBox.replaceChildren(Art.portrait(c.look, { size: 'gise' }));
     customerBox.className = 'enter';
+    customerBox.style.animationDuration = quick ? '.66s' : '';
     drawGlass();
-    later(motionOff() ? 300 : 880, () => {
+    later(motionOff() ? 300 : quick ? 660 : 880, () => {
+      customerBox.style.animationDuration = '';
       customerBox.className = 'breath';
       layDocuments(c);
       if (messy) {
@@ -810,9 +823,39 @@
     p.append(list, actions(button('btn-main', 'GERİ', () => { Audio.play('click'); back(); })));
     showOverlay(p);
   }
+  /* Yeni kariyer: memur sınıfı ve miras dükkânı */
+  let chosen = 'stajyer';
+  function careerScreen() {
+    const B = FVD.Branch, meta = saves.meta, p = el('div', 'panel career'), grid = el('div', 'class-grid');
+    p.append(el('h1', '', 'YENİ KARİYER'), el('p', '', 'Personel dosyanızı seçin. Sonradan değişmez, dosya kilitlidir, anahtarı da dosyadadır.'));
+    B.CLASSES.forEach(c => {
+      const b = button('class-card' + (c.id === chosen ? ' sel' : ''), '', () => { chosen = c.id; Audio.play('click'); careerScreen(); }), good = el('ul', 'good'), bad = el('ul', 'bad');
+      good.append(...c.perks.map(t => el('li', '', t)));
+      bad.append(...c.cons.map(t => el('li', '', t)));
+      b.setAttribute('aria-pressed', c.id === chosen);
+      b.append(el('b', '', c.name), el('i', '', c.desc), good, bad);
+      grid.append(b);
+    });
+    p.append(grid);
+    if (meta.legacyTotal > 0) {
+      const shop = el('div', 'legacy-shop');
+      B.LEGACY.forEach(l => {
+        const n = meta.legacyPerks[l.id] || 0, full = n >= l.max, row = el('div', 'legacy-row');
+        const b = button('', full ? 'TAMAM' : l.cost + ' PUAN', () => { meta.legacy -= l.cost; meta.legacyPerks[l.id] = n + 1; saves.saveMeta(); Audio.play('sfx_upgrade_buy'); careerScreen(); });
+        b.disabled = full || meta.legacy < l.cost;
+        row.append(el('b', '', l.name + ' ' + n + '/' + l.max), el('span', '', l.desc), b);
+        shop.append(row);
+      });
+      p.append(el('h2', '', 'MİRAS: ' + meta.legacy + ' PUAN'), shop);
+    }
+    p.append(actions(button('btn-main', 'İŞE BAŞLA', startCareer), button('btn-alt', 'GERİ', () => { Audio.play('click'); menuScreen(); })));
+    showOverlay(p);
+  }
   function startCareer() {
     Audio.init();
     Audio.play('click');
+    game.state.runId = Date.now();
+    game.hq.begin(chosen, saves.meta.legacyPerks);
     const lesson = !saves.meta.tutorialDone;
     game.setTutorial(lesson);
     game.startDay(1);
@@ -828,7 +871,7 @@
   function menuButtons() {
     const auto = saves.load('auto'), any = auto || [1, 2, 3].some(i => saves.load(String(i))), list = [];
     if (auto) list.push(button('btn-main', '▶ DEVAM ET — ' + saveLabel(auto), () => { Audio.init(); Audio.play('click'); newGame(auto); }));
-    list.push(auto && auto.day > 1 ? sure('btn-alt', 'YENİ KARİYER', 'OTOMATİK KAYIT SİLİNİR. EMİN MİSİNİZ?', startCareer) : button(auto ? 'btn-alt' : 'btn-main', 'YENİ KARİYER', startCareer));
+    list.push(auto && auto.day > 1 ? sure('btn-alt', 'YENİ KARİYER', 'OTOMATİK KAYIT SİLİNİR. EMİN MİSİNİZ?', careerScreen) : button(auto ? 'btn-alt' : 'btn-main', 'YENİ KARİYER', () => { Audio.init(); Audio.play('click'); careerScreen(); }));
     if (any) list.push(button('btn-alt', 'KAYIT SLOTLARI', () => { Audio.play('click'); slotScreen(menuScreen); }));
     return list;
   }
@@ -858,6 +901,8 @@
   }
   function briefScreen(info) {
     const p = el('div', 'panel brief'), n = circularNodes(info, null), s = game.state, extra = [];
+    if (info.boss) extra.push(el('div', 'boss-strip', 'BOSS GÜNÜ: ' + info.boss.name.toLocaleUpperCase('tr') + ' — ' + info.boss.text + ' Hedef: ' + info.boss.need + '. Ödül: ' + money(info.boss.cash) + ' + ' + info.boss.yp + ' YP.'));
+    if (s.hq.scandal) extra.push(el('div', 'boss-strip scandal', 'SKANDAL: ' + game.hq.scandalDef().title + ' Bugün ObrukOS › Kurul’dan cevap verin.'));
     if (info.season) extra.push(el('div', 'season-strip', 'MEVSİM: ' + info.season.name.toLocaleUpperCase('tr') + ' — ' + info.season.desc));
     if (s.night.length) { const box = el('div', 'night'); box.append(el('b', '', 'GECE OLANLAR'), ...s.night.map(x => el('p', x.kind, x.text))); extra.push(box); }
     p.append(el('h1', '', info.title), el('h2', '', info.dateText), ...extra, ...n.head, ...n.special, n.list,
@@ -916,11 +961,34 @@
       actions(button('btn-main', s.cash < 0 ? 'HESAPLA YÜZLEŞ' : 'DEVAM ET', () => { Audio.play('click'); game.finishReport(); })));
     showOverlay(p, false);   // yanlışlıkla Boşluk'a basınca mağaza atlanmasın
   }
-  function endScreen(type, stats, citation) {
+  /* ---------- 12:30 çay molası ---------- */
+  function teaScreen() {
+    const B = FVD.Branch, left = game.hq.teaLeft(), picks = new Set(), p = el('div', 'panel tea'), grid = el('div', 'tea-grid');
+    const until = game.state.decor.deriKoltuk ? 'gün sonuna kadar' : 'yaklaşık 14:30’a kadar';
+    const go = button('btn-main', '', () => { hideOverlay(); game.drinkTea([...picks]); });
+    const update = () => { go.disabled = picks.size !== left; go.textContent = picks.size === left ? 'MOLAYI BİTİR' : 'SEÇ: ' + picks.size + '/' + left; };
+    B.TEA.forEach(t => {
+      const b = button('tea-card', '', () => {
+        if (picks.has(t.id)) picks.delete(t.id); else { if (picks.size >= left) { const first = picks.values().next().value; picks.delete(first); grid.querySelector('[data-id="' + first + '"]').classList.remove('sel'); } picks.add(t.id); }
+        b.classList.toggle('sel', picks.has(t.id));
+        Audio.play('click');
+        update();
+      });
+      b.dataset.id = t.id;
+      b.append(el('b', '', t.name), el('span', '', t.desc));
+      grid.append(b);
+    });
+    p.append(el('h1', '', '12:30 — ÇAY MOLASI'), el('p', '', 'Kuyruk beş dakika bekler. ' + (left > 1 ? 'Çaycınız sayesinde iki seçim hakkınız var. ' : '') + 'Etkisi ' + until + ' sürer.'), grid, actions(go));
+    update();
+    Audio.play('sfx_tea_sip');
+    showOverlay(p, false);
+  }
+  function endScreen(type, stats, citation, legacy) {
     const e = Content.ending(type, stats);
     const p = el('div', 'panel ' + (type === 'tamam' ? 'good' : 'bad'));
     p.append(el('h1', '', e.title), el('h2', '', e.subtitle), lines(e.lines));
     if (citation) p.append(lines(['SON İHTAR — ' + citation.lines.join(' ')]));
+    if (legacy) p.append(lines(['MİRAS — Bu kariyerden ' + legacy.gain + ' puan kaldı' + (legacy.gain < legacy.earned ? ' (aynı kayıttan daha önce ' + (legacy.earned - legacy.gain) + ' alınmıştı)' : '') + '. Toplam ' + legacy.now + ' puan, yeni kariyerde harcanır.']));
     p.append(statsBlock(stats));
     const again = button(type === 'tamam' ? 'btn-alt' : 'btn-main', 'YENİDEN BAŞLA', () => { Audio.play('click'); newGame(); });
     if (type === 'tamam') p.append(actions(button('btn-main', 'SONSUZ MOD (4. GÜN+)', () => { Audio.play('click'); game.continueEndless(); }), again));
@@ -985,6 +1053,32 @@
     marketTick() { os.refresh(); },
     PERSONAL_ORDER_FILLED(o) { if (o.when === 'sabah') return later(700, () => Audio.play('sfx_stop_loss_trigger')); Audio.play('sfx_stop_loss_trigger'); showToast(o.text, 5200); os.refresh(); },
     LIFE_TIER_UPGRADED() { hud(); },
+    UPGRADE_NODE_BOUGHT() { hud(); controls(); },
+    EQUITY_PURCHASED() { hud(); },
+    staff() { hud(); },
+    GOAL_COMPLETED(d) { later(1500, () => { Audio.play('perk'); showToast('HEDEF TAMAM: ' + d.goal.text + '. ' + signed(d.goal.cash) + ' ve ' + String(d.yp).replace('.', ',') + ' YP.', 4200); hud(); }); },
+    CONTRACT_SETTLED(r) { Audio.play(r.ok ? 'cash' : 'sfx_scandal_gavel'); showToast(r.ok ? 'KONTRAT TUTTU: ' + r.contract.client + '. ' + signed(r.amount) : 'KONTRAT DAVASI: ' + r.contract.client + '. ' + signed(-r.amount), 4200); },
+    SCANDAL_TRIGGERED() { later(600, () => Audio.play('sfx_scandal_gavel')); },
+    voteOpen() { later(900, () => Audio.play('sfx_scandal_gavel')); },
+    voteResult() { Audio.play('sfx_scandal_gavel'); hud(); },
+    scandalClosed(r) { Audio.play('sfx_scandal_gavel'); hud(); if (r.how === null) showToast('Skandala cevap vermediniz. Basın verdi: ' + signed(-r.cost), 4200); },
+    bossResult(d) { Audio.play(d.won ? 'win' : 'sigh'); showToast(d.won ? 'BOSS GÜNÜ KAZANILDI: ' + d.boss.name + '. ' + signed(d.boss.cash) + ' ve ' + String(d.yp).replace('.', ',') + ' YP.' : 'BOSS GÜNÜ GEÇTİ: ' + d.boss.name + '. Ödül başka memura kaldı. Başka memur yok.', 4600); },
+    ownerSaved(d) { later(700, () => showToast('Üçüncü ihtar! Ama şube sizin: kendinizi kovamadınız. Ceza ' + money(d.fine) + ', sicil sıfırlandı.', 6000)); hud(); },
+    pardoned(d) { showToast(d.by + ' kullanıldı: ihtar yazılmadı.', 3600); },
+    covered() { showToast('Denetim dosyası “dayınız arayınca” kapandı. Bu ilk ve sondu.', 4200); },
+    reasonForgiven(d) { showToast('Ret gerekçesi yanlıştı' + (d.chosen ? ' (' + d.chosen + ')' : '') + '. Hukuk dalı bugünlük düzeltti: ceza yok, prim de yok.', 4400); },
+    guarded(d) { Audio.play('alarm'); showToast('Özel Güvenlik soyguncuyu kapıda yakaladı. Ödül ' + signed(d.amount), 3600); hud(); },
+    assisted(d) { Audio.play('coin'); showToast('Gişe Asistanı ' + d.name + ' ile yan gişede ilgilendi. ' + signed(d.amount), 2800); hud(); },
+    billWarning() { later(1000, () => { const b = surface.querySelector('.doc-bill'); if (b) b.append(el('span', 'fake-badge', '⚠ SAHTE FATURA ŞÜPHESİ')); Audio.play('fakeBeep'); }); },
+    overtime(d) { Audio.play('queueDing'); showToast('ÇİFT KUYRUK: kepenk yarıda. ' + d.left + ' müşteri daha alabilirsiniz; 20 saniye çağırmazsanız mesai biter.', 5000); },
+    TEA_BREAK_OPENED() { teaScreen(); },
+    teaDone(d) {
+      Audio.play('sfx_tea_sip');
+      hud();
+      const T = FVD.Branch.TEA;
+      showToast('Mola bitti: ' + d.picks.map(id => T.find(t => t.id === id).name).join(' ve ') + '.', 3200);
+      if (d.picks.includes('islem')) { os.tab('inv', 'sahsi'); openOs('invest_desk'); } else if (d.picks.includes('kulis')) openOs('obruk_news');
+    },
     luxury() { hud(); controls(); },
     sip() { Audio.play('sfx_tea_sip'); decor(); showToast('Ekstra yudum: müşteriye de bir fincan. Sabır yenilendi.', 2600); },
     policySold(p) { Audio.play('coin'); showToast('Poliçe satıldı: ' + p.name + '. Prim ' + signed(p.premium), 3000); },
@@ -1123,10 +1217,17 @@
       hud();
       controls();
       saves.remove('auto');                        // biten koşuya devam edilmez; slotlar kalır
+      // Aynı koşu slottan tekrar tekrar bitirilse de miras bir kez, en yüksek haliyle yazılır
+      const meta = saves.meta, id = String(d.runId || 0), gain = Math.max(0, d.legacy - (meta.runs[id] || 0));
+      meta.runs[id] = Math.max(d.legacy, meta.runs[id] || 0);
+      Object.keys(meta.runs).slice(0, -20).forEach(old => { delete meta.runs[old]; });
+      meta.legacy += gain;
+      meta.legacyTotal += gain;
+      saves.saveMeta();
       later(d.type === 'kovulma' ? 2600 : 0, () => {
         hideFax();
         Audio.play('gameover');
-        endScreen(d.type, d.stats, d.citation);
+        endScreen(d.type, d.stats, d.citation, { earned: d.legacy, gain, now: meta.legacy });
       });
     },
     complete(d) {
@@ -1280,6 +1381,7 @@
     last = now;
     const waitingFax = game.state.phase === 'closing' && !game.state.customer && (faxPending || !fax.classList.contains('hidden'));
     if (overlay.classList.contains('hidden') && !waitingFax) game.tick(dt);
+    if (game.teaReady() && !busy && !isTransitioning && overlay.classList.contains('hidden') && fax.classList.contains('hidden') && !faxPending) game.openTea();
     tutorial.frame();
     requestAnimationFrame(frame);
   }
@@ -1292,7 +1394,7 @@
   btnApprove.querySelector('.stamp-art').append(Art.stampTool('onay'));
   btnReject.querySelector('.stamp-art').append(Art.stampTool('red'));
   os = FVD.Game.os = FVD.ObrukOS.create({
-    game: () => game, scale: () => scale, onExit: exitOs, sound: toggleSound, soundOn: () => !Audio.isMuted()
+    game: () => game, scale: () => scale, onExit: exitOs, sound: toggleSound, soundOn: () => !Audio.isMuted(), meta: () => saves.meta
   });
   room = FVD.VaultRoom.create({ root: vaultBox, game: () => game, scale: () => scale, onExit: exitVault, onSound: toggleSound });
   $('neon').append(Art.neonSign());

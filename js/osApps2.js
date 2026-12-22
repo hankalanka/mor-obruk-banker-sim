@@ -146,7 +146,8 @@
       const src = M.SOURCES[n.source], inst = M.byId(n.inst), vip = !!S().perks.vip;
       n.read = true;
       const card = add(el('article', 'news-card ' + n.source.toLowerCase()), add(el('div', 'news-top'), el('b', '', src.label), el('span', '', clock(n.minute)), el('span', 'news-tick', inst.ticker)), el('h4', '', n.title), el('p', '', n.text));
-      if (vip) add(card, el('p', 'news-vip', 'VIP TERMİNAL: güven ' + pct(n.trust) + ' · beklenen yön ' + (n.bias > 0 ? '▲ YUKARI' : '▼ AŞAĞI')));
+      if (G().leaks(n)) add(card, el('p', 'news-vip', '✔ KESİN YÖN: ' + (n.impact > 0 ? '▲ YUKARI' : '▼ AŞAĞI') + (Math.sign(n.impact) === Math.sign(n.bias) ? '' : ' · haber ters köşe')));
+      else if (vip) add(card, el('p', 'news-vip', 'VIP TERMİNAL: güven ' + pct(n.trust) + ' · beklenen yön ' + (n.bias > 0 ? '▲ YUKARI' : '▼ AŞAĞI')));
       return add(card, btn('os-btn', 'GRAFİĞE GİT →', () => { ui().inst = n.inst; ui().inv = 'piyasa'; k.openApp('invest_desk'); refresh(); }));
     }
 

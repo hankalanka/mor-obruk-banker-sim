@@ -24,7 +24,10 @@
     { id: 'tax_portal', title: 'Vergi & Fatura Portalı', label: 'Vergi Portalı', day: 5, net: true, win: [560, 36, 620, 580] },
     { id: 'safe_vault_os', title: 'Kiralık Kasa & Envanter', label: 'Kiralık Kasa', day: 6, win: [440, 30, 760, 590] },
     { id: 'career_hub', title: 'Kariyer, İstatistik & Rozetler', label: 'Kariyer', day: 1, win: [330, 40, 720, 580] },
-    { id: 'life_market', title: 'Emlak & Yaşam Merdiveni', label: 'Emlak', day: 3, win: [360, 24, 780, 610] }
+    { id: 'life_market', title: 'Emlak & Yaşam Merdiveni', label: 'Emlak', day: 3, win: [360, 24, 780, 610] },
+    { id: 'branch_tree', title: 'Şube Yükseltme Ağacı, Hedefler & Miras', label: 'Şube Ağacı', day: 2, win: [300, 14, 860, 640] },
+    { id: 'bank_contracts', title: 'Kurumsal Anlaşmalar & Hazine İhaleleri', label: 'Kontratlar', day: 4, win: [380, 40, 700, 570] },
+    { id: 'boardroom_app', title: 'Yönetim Kurulu, Skandallar & Ortaklık', label: 'Kurul', day: 6, win: [340, 24, 760, 610] }
   ];
 
   /* api: { rng, emit, customer(), rules(), day(), fxRate(cur), base:number } */

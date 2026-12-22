@@ -25,7 +25,7 @@
 
   // ---------------------------------------------------------------- sabitler
   // Tek sürüm sabiti (GDD §1): küçük +0.01, orta-büyük +0.10, büyük sürüm +1.00
-  const GAME_VERSION = 'v0.40';
+  const GAME_VERSION = 'v0.50';
 
   const GAME = {
     title: 'MOR OBRUK BANKASI',
@@ -45,7 +45,7 @@
   const ECON = {
     startCash: 25000, salary: 18000, bonus: 1250, complexBonus: 3000, countBonus: 500, securityReward: 12000, fines: [0, 6000, 10000], robberyFine: 20000,
     auditFine: 10000, auditChance: 0.5, teaCost: 60, teaMax: 3, dessertCost: 250, wrongReasonFine: 7500, badLoanRate: 0.2, badLoanCap: 30000, lostRoi: 2500, countDiffCap: 20000,
-    cleanBonus: 2500, fraudReward: 6000, seriEvery: 10, seriBonus: 4000, fakeBribe: 2000, fakeBribeRisk: 30
+    cleanBonus: 2500, fraudReward: 6000, seriEvery: 10, seriBonus: 4000, fakeBribe: 2000, fakeBribeRisk: 30, assistBonus: 1000
   };
 
   const UPGRADES = [
@@ -221,6 +221,7 @@
     const fxCloseAt = day >= 4 && day % 3 === 1 ? FX_CLOSE_AT : null;
     const minScore = day === 1 ? null : day <= 3 ? 500 : Math.min(750, 650 + 25 * Math.floor(e / 2));
     const season = FVD.Finance.seasonOf(day), dtiLimit = season && season.id === 'BACK_TO_SCHOOL' ? SCHOOL_DTI : DTI_LIMIT;
+    const boss = FVD.Branch.bossOf(day);
     let title, intro, messages, expenses;
 
     if (day <= 3) {
@@ -237,12 +238,13 @@
         const m = ENDLESS_MESSAGES[(e * 3 + i) % n];
         return mail(minute, m[0], m[1], i === 1 ? { channel: 'genelge', from: 'Genel Müdürlük' } : null);
       });
-      if (day % 3 === 0) {
+      if (day % 3 === 0 && !(boss && boss.id === 'DEVALUASYON')) {
         const raised = minScore + 50;
         messages.push(mail(750, 'ACİL: Enflasyon ve kur', 'Enflasyon kendini aştı! Minimum kredi skoru ' + raised + ' oldu, kur da peşinden koştu!',
           { urgent: true, effect: { minScore: raised, fxSpike: [1.25, 1.35, 1.5][e % 3] } }));
       }
-      if (day >= 5 && day % 4 === 1) {
+      if (boss && boss.id === 'DEVALUASYON') messages.push(mail(660, 'ACİL: DEVALÜASYON', 'Lav Doları bu sabah bizi terk etti. Bütün kurlar sıçradı, eski döviz kodları geçersizdir. Yenisi de uzun sürmez.', { urgent: true, effect: { fxSpike: 1.3 } }));
+      if (day >= 5 && day % 4 === 1 && !boss) {
         messages.push(mail(810, 'HATA 503', 'ObrukOS sunucusu mola verdi. Sonraki 2 müşteride hesap makinenizle ve vicdanınızla idare ediniz.', { from: 'Bilgi İşlem', urgent: true, effect: { outage503: 2 } }));
       }
       expenses = [
@@ -274,7 +276,7 @@
     if (day >= 5) types.push('vergi');
     if (day >= 6) types.push('kasa');
     return {
-      day, title, dateISO, dateText, season,
+      day, title, dateISO, dateText, season, boss,
       rules: { day, dateISO, types, minScore, absurd, morApp, fxCloseAt, dtiLimit },
       circular: { title: 'GÜNLÜK GENELGE No: 2026/' + (113 + day), intro, items, absurd: absurd ? absurd.text : null, morApp: morApp ? MOR_APP : null, fxClose: fxCloseAt ? FX_CLOSE : null },
       messages, expenses
@@ -351,6 +353,7 @@
       guide.push({ title: 'Yatırım talimatı', steps: ['Gişede “Risk Tercihini Sor”: cevap ObrukBorsa’ya düşer. Vadeyi de sorabilirsin.', 'ObrukHaber’e bak: hangi hisseye iyi, hangisine kötü haber var?', 'ObrukBorsa › Portföy Dağıtıcı: paranın tamamını böl. Risk barı profilin sınırını aşmasın.', 'OBR-YAT sertifikasını üret, gişede ONAYLA. Nakit getirdiyse önce UV ve sayım.', 'Müşteri 1-2 gün sonra döner: kârda komisyon alırsın, yanlış riskte şubeyi basar.'] });
     }
     if (day >= 2) guide.push({ title: 'Kendi paran', steps: ['ObrukBorsa › Şahsi Portföy: kasandaki parayla al, sat. Komisyon her işlemde %0,5.', 'Stop-Loss zararı, Take-Profit kârı otomatik keser. Emirler sabah açılışta ve 12:30’da bakılır.', 'Hisseler bir geceden sonra her sabah temettü öder. ObrukCoin ödemez.', 'Gün 3’te Emlak açılır: ev kademesi ve ofis lüksleri kalıcı avantaj verir. Akşamki gideri ayırmadan harcama.', 'Oyun her sabah kendiliğinden kaydedilir; genelge ekranından üç slota da yazabilirsin.'] });
+    if (day >= 2) guide.push({ title: 'Şubeyi yönetmek', steps: ['Şube Ağacı: 5 dal, 4 kademe. OBD ve Yükseltme Puanı (YP) ister.', 'YP hedeflerden gelir: üç hedef, iki günde bir yenilenir.', '12:30’da Çay Molası açılır: bir avantaj seç, yaklaşık 14:30’a kadar sürer.'].concat(day >= 4 ? ['Kontratlar: tutarsa büyük ödül, tutmazsa tazminat ve belki ihtar. İmzalamadan süreye bak.', 'Her 5 günde bir boss günü gelir. Hedefi sabah genelgesinde ve üst şeritte yazar.'] : [], day >= 6 ? ['Kurul: hisse al, personel tut, oylamalarda oy kullan. Skandala aynı gün cevap ver.', 'Şubenin %100’ü seninse üçüncü ihtar kovdurmaz, pahalıya patlar.'] : []) });
     if (day >= 3) guide.push({ title: 'Sigorta', steps: ['Sigorta Stüdyosu’nda müşteriye uyan poliçeyi seç, OBR-SIG kodu üret ya da teklife ekle.', 'Gişede öner. Reddederse sabrı düşer, aynı poliçe ikinci kez sunulmaz.', 'ObrukCoin’li portföye Kripto Teselli eklemek seni şube baskınından korur.'] });
     if (day >= 5) guide.push({ title: 'Vergi ve fatura', steps: ['Vergi Portalı’nda abone numarasını sorgula: ad ve ana para tutuyor mu?', 'Barkodu doğrula. KAYITLI ABONE YOK çıkarsa fatura sahtedir: RED ya da GÜVENLİK.', 'Gecikme zammını hesapla: ana para × (1 + gün × 0,04 × enflasyon).', 'Çıkan tutarla OBR-VER üret, ONAYLA. Müşteri fişe zammı yazmayabilir, sen yaz.'] });
     if (day >= 6) guide.push({ title: 'Kiralık kasa', steps: ['Kasa Envanteri’nde müşterinin gözünü seç.', 'Anahtar kartındaki KEY numarası kayıtla aynı mı? Tek rakam bile fark eder.', 'Kira borcu ya da mühür varsa RED.', 'X-RAY TARA: beyan formunda olmayan eşya varsa ⚑ işaretle, GÜVENLİK.', 'Temizse OBR-KAS üret, ONAYLA.'] });
@@ -774,6 +777,7 @@
     };
     const usedTc = new Set();
     let coinDebt = 0; // plan yuvaları da payını biriktirir: bozuk talebi genelde %2 kalır, yalnız boş yuvaya düşer
+    let audit = false; // Müfettiş Baskını: kusurlu dosya oranı artar
     let index = 0;    // next() sırası
     let serial = 0;   // kimlik no'ları için: summon ile gelenler sırayı kaydırmaz
     const met = new Set(); // bugün gelen özel karakterler
@@ -826,6 +830,10 @@
       if (chance(0.6)) plan[free(4, 12)] = { type: 'yatirma', fault: 'MASAK' };
       const rush = season('TAX_MONTH') ? () => randomNew('vergi') : season('HOLIDAY_RUSH') ? () => ({ type: anyBasic(), fault: chance(0.4) ? pick(['SURE', 'IMZA']) : null }) : season('BACK_TO_SCHOOL') ? () => ({ type: 'kredi', fault: chance(0.55) ? pick(['DTI', 'SAHTE_GELIR', 'KARA_LISTE', 'SURE']) : null }) : null;
       for (let i = 0; rush && i < 3; i++) plan[free(3, 13)] = rush();      // mevsimin müşterisi
+      const boss = FVD.Branch.bossOf(day), keep = (x) => x && (x.guest || x.special);
+      if (boss && boss.id === 'MAAS') for (let i = 0; i < 24; i++) { if (!keep(plan[i])) { const type = chance(0.7) ? 'cekme' : 'yatirma'; plan[i] = { type, fault: chance(0.4) ? pick(['SURE', 'IMZA', type === 'cekme' ? 'BAKIYE' : 'SAHTE_PARA']) : null }; } }
+      if (boss && boss.id === 'DEVALUASYON') for (let i = 0; i < 20; i++) { if (!keep(plan[i]) && chance(0.45)) plan[i] = randomFx(defaults, 540); }
+      if (boss && boss.id === 'MUFETTIS') audit = true;
     }
 
     function newTc() {
@@ -1446,6 +1454,7 @@
       const type = pick(!rules.types.includes('kredi') ? ['cekme', 'yatirma'] : ['cekme', 'yatirma', 'kredi', 'kredi'].concat(season('HOLIDAY_RUSH') ? ['cekme', 'yatirma'] : season('BACK_TO_SCHOOL') ? ['kredi', 'kredi'] : []));
       if (type === 'kredi' && chance(0.5) && (roiQueue[true].length || roiQueue[false].length)) return roiSpec();
       let faultRate = day <= 3 ? 0.5 : Math.min(0.7, 0.52 + 0.03 * (day - 4));
+      if (audit) faultRate = 0.8;
       if (rules.morApp && type === 'cekme') { // toplam hata oranı aynı kalır
         if (chance(MORAPP_RATE)) return { type, fault: 'MORAPP' };
         faultRate = (faultRate - MORAPP_RATE) / (1 - MORAPP_RATE);
@@ -1661,7 +1670,7 @@
   }
 
   // ---------------------------------------------------------------- faks ve sonlar
-  function citation({ customer, decision, faults, strikeNo, fine, kind, shield, chosen, risk, warning, diff, target, coinAsked }) {
+  function citation({ customer, decision, faults, strikeNo, fine, kind, shield, chosen, risk, warning, diff, target, coinAsked, pardon, client, amount }) {
     const c = customer || {};
     const list = (faults || []).map((f) => '• ' + f.text);
     const warned = strikeNo > 0; // 0: ihtarsız para cezası
@@ -1679,6 +1688,9 @@
     } else if (kind === 'denetimSonu') {
       title = 'GÜN SONU DENETİMİ' + tail;
       lines.push('Gün boyu esnettiğiniz kurallar üst üste kondu, uzaktan bile görünüyordu.', 'Birikmiş denetim riski: %' + Math.round(risk || 0) + '. Müfettiş zarı attı, siz kaybettiniz.', 'Risk sayacı sıfırlandı. Kurallar eski haline dönmüyor.');
+    } else if (kind === 'dava') {
+      title = 'SÖZLEŞME DAVASI' + tail;
+      lines.push('Kurumsal müşteri “' + client + '” ile yaptığınız kontrat tutmadı.', 'Tazminat ' + formatTL(amount) + ' bilançoya işlendi. Mahkeme ayrıca sicilinize not düştü.', 'Doğrusu: tutamayacağınız sözü imzalamamak. Bankacılıkta istisnadır, siz yine de deneyin.');
     } else if (kind === 'esnetme') {
       title = 'ESNETME DENETİMİ' + tail;
       lines.push('Kuralı bilerek esnettiniz, denetim yakaladı. Kural eski haline dönmüyor.', ...list, 'Doğrusu: REDDET.');
@@ -1741,6 +1753,7 @@
       lines.push('Doğrusu: ONAYLA.');
     }
 
+    if (pardon) lines.push(pardon + ' kullanıldı: bu hata sicile ihtar olarak işlenmedi. Bir daha yok.');
     let fineText = fine > 0 ? (kind === 'sayim' ? 'Maaştan kesilen fark: ' : 'Kesilen ceza: ') + formatK(fine) : warning ? 'Günün ilk hatası uyarıdır. İkincisi ihtardır.' : 'Ceza: yok. Alışmayınız.';
     if (shield && fine > 0) fineText += ' · Burhi’nin itiraz dilekçesi cezayı yarıya indirdi.';
     if (warned && strike >= 3) fineText += ' · Üçüncü ihtar: sandalyenizi teslim ediniz.';
