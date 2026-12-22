@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "faiz-ve-duzen", "runtimeExecutable": "node", "runtimeArgs": ["-e", "const h=require('http'),f=require('fs'),p=require('path');const t={'.html':'text/html','.js':'text/javascript','.css':'text/css'};h.createServer((q,r)=>{const n=p.join(process.cwd(),p.normalize(q.url.split('?')[0]==='/'?'/index.html':q.url.split('?')[0]));f.readFile(n,(e,d)=>{r.writeHead(e?404:200,{'Content-Type':t[p.extname(n)]||'text/plain','Cache-Control':'no-store'});r.end(e?'404':d)})}).listen(8404,'127.0.0.1')"], "port": 8404 }
+  ]
+}

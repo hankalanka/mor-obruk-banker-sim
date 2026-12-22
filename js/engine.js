@@ -1,0 +1,951 @@
+/* MOR OBRUK BANKASI — oyun mantığı (DOM içermez) */
+(function () {
+  'use strict';
+  const FVD = (globalThis.FVD = globalThis.FVD || {});
+
+  const OPEN = 540, CLOSE = 1020;            // 09:00 - 17:00
+  const DAY_SECONDS = 360;                   // espresso ile 432
+  const ESPRESSO = 1.2;
+  const CLOSE_DELAY = 2.5;                   // son müşteriden sonra bilançoya kadar
+  const MAX_STRIKES = 3, STORY_DAYS = 3;
+  const CLEAN_DAY_MIN = 3, CLEAN_DAY_MAX_ERRORS = 1;
+  const STREAK_CLEARS = 4;                   // art arda bu kadar hatasız işlem bir ihtar siler
+  // Merkez sunucu çökünce (HATA 503) görülemeyen, bu yüzden memura yazılmayan hatalar
+  const NET_FAULTS = ['BAKIYE', 'KARA_LISTE', 'SKOR', 'SAHTE_GELIR', 'BATIK_ROI', 'PD', 'DTI', 'MASAK'];
+  const MAX_POINTS = 100, MAX_CRACKS = 3;
+  const WARNING_SECONDS = 30;                // VIP Terminal kriz ön bildirimi
+  const STALL_BONUS = 3000, PROOF_BONUS = 500;
+  const VAULT_SPEED = 0.65;                  // arka kasadayken saat ve sabır hızı (VAULT_AND_HUD_SPEC §5)
+  // Arkadan gelen sesler: aralık (sn), ses, sabır kaybı
+  const VAULT_CUES = {
+    burhi: { every: [4, 6], sfx: 'neckBreath', anger: 0 }, alper: { every: [4, 6], sfx: 'shout', anger: 3 },
+    jahrein: { every: [5, 7], sfx: 'glassThud', anger: 4 }, swaggy: { every: [5, 7], sfx: 'tap', anger: 4 },
+    swaggyFakir: { every: [6, 8], sfx: 'tap', anger: 3 }, burak: { every: [6, 8], sfx: 'shout', anger: 2 }, genel: { every: [11, 15], sfx: 'tap', anger: 1 }
+  };
+  const GOBLIN_AFTER = 2.5;
+  const LATE_FAULTS = ['SAHTE_GELIR', 'BATIK_ROI', 'PD', 'DTI'];   // zararı mesai sonunda anlaşılır
+
+  function create(options) {
+    const content = options.content || FVD.Content;
+    const F = FVD.Finance;
+    const rng = options.rng || Math.random;
+    const emit = options.emit || function () {};
+    const ECON = content.ECON;
+
+    const state = {
+      phase: 'menu',           // menu | brief | shift | closing | report | complete | over
+      day: 0, dayInfo: null, rules: null, minute: OPEN,
+      pausedByOS: false, inVault: false, vaultTime: 0, queueNo: 0,
+      cash: ECON.startCash, strikes: 0, upgrades: {},
+      customer: null, bribe: null,             // null | bekliyor | kabul | red
+      messages: [], sent: [], scoreUpdate: null, fxSpike: 1,
+      today: null, report: null, lastCitation: null, history: [], endType: null,
+      factions: { jaharia: 0, ygc: 0, yonetim: 0 }, reputation: [],
+      perks: {}, perkUsed: {}, cracks: 0, punches: 0, shield: false, messy: false, cancelled: {},
+      auditRisk: 0, bankProfit: 0, wrongReasons: 0, outageLeft: 0,
+      story: {
+        met: { jahrein: 0, burhi: 0, swaggy: 0, swaggyFakir: 0, alper: 0, burak: 0 }, ygcRefused: false, burakReturnDay: null,
+        swaggyReturnDay: null, moraleDay: null, scandalDay: null, pressDay: null
+      },
+      stats: { served: 0, correct: 0, mistakes: 0, bribes: 0, robbersCaught: 0, fakesCaught: 0, totalEarned: 0, totalSpent: 0, offers: 0, upsells: 0, walkouts: 0 }
+    };
+    let generator = null, pending = [], postponed = [], arrivalRules = null, arrivalFx = null;
+    let closeTimer = 0, closing = null, bribeAmount = 0, warned = false;
+    let nextDayExpenses = [], todayExtras = [], forceArmed = null, stalled = false, decided = false, slapped = false, streak = 0, spoken = null, talkCash = 0;
+    let cueIn = 0, cueCount = 0, cashArmed = false, goblinSeen = false, vaultWorked = false, miscount = false;
+
+    const os = FVD.OSLogic.create({
+      rng, base: ECON.complexBonus,
+      emit(type, data) {
+        if (type === 'osCode' && data) { forceArmed = null; dlg.codeChanged(data); }
+        emit(type, data);
+      },
+      customer: () => state.customer, rules: () => state.rules, day: () => state.day, fxRate: cur => fxRate(cur)
+    });
+    const vault = FVD.Vault.create({ rng, emit: vaultEvent, pro: () => !!state.upgrades.proSayac, customer: () => state.customer });
+    const dlg = FVD.DialogueEngine.create({
+      rng, emit, teaCost: ECON.teaCost, flags: os.state.discoveredFlags,
+      sfx: name => emit('sfx', name),
+      cash: () => state.cash,
+      activeRules, evidence: () => os.state.matched, code: () => os.state.activeDecisionCode,
+      teaLeft: () => ECON.teaMax - state.today.tea,
+      bribe: () => state.bribe, bribeOffer, answerBribe, tea, stall, effect: dialogueEffect, partial: () => { const c = state.customer; return c && c.partial && !c.partial.answer ? c.partial : null; }, answerPartial,
+      finish: decision => finishDialogue(decision),
+      monthly: () => F.payment(state.customer.requestedAmount, F.monthlyRate(state.day), state.customer.requestedTerm || 12),
+      eligibility: trueEligibility,
+      acceptOffer() {
+        const code = os.state.activeDecisionCode;
+        code.status = 'ACCEPTED';
+        state.stats.offers += 1;
+        emit('offer', code);
+        emit('osCode', code);
+      },
+      refuseOffer(reason) {
+        const code = os.state.activeDecisionCode;
+        code.status = 'REFUSED';
+        code.invalidReason = reason;
+        emit('osCode', code);
+      },
+      reviseOffer: (amount, term) => os.reviseOffer(amount, term)
+    });
+
+    function vaultEvent(type, data) {
+      if (type === 'vaultRun') vaultWorked = true;
+      // iş ilerledikçe müşteri sesini duyar: sabır kendiliğinden düşmez, yalnız arkadan bağırdıkça düşer
+      if (type === 'vaultStep' || ((type === 'vaultBag' || type === 'vaultDone') && data.fresh)) dlg.touch();
+      emit(type, data);
+      if (type === 'vaultDone' && data.counted && data.counted.fakes) checkPartial('makine');
+    }
+
+    /* ---------- yardımcılar ---------- */
+    const isComplex = c => !!(c && c.slip && FVD.OSLogic.COMPLEX.includes(c.slip.type));
+    const snapshotStats = () => Object.assign({}, state.stats, { day: state.day, cash: state.cash, strikes: state.strikes, bankProfit: state.bankProfit, factions: Object.assign({}, state.factions) });
+    function earn(key, amount) {
+      state.cash += amount;
+      state.stats.totalEarned += amount;
+      state.today[key] += amount;
+    }
+    function pay(key, amount) {
+      state.cash -= amount;
+      state.stats.totalSpent += amount;
+      if (key) state.today[key] += amount;
+    }
+    const fxRate = cur => content.fxRate(state.day, cur, state.minute, state.fxSpike);
+    const fxNow = () => ({ LAV: fxRate('LAV'), EUK: fxRate('EUK'), MAG: fxRate('MAG') });
+    const liveRules = () => Object.assign({}, state.rules, state.day >= 3 ? { fxNow: fxNow() } : null);
+    function activeRules() {
+      const r = [];
+      if (state.rules.morApp) r.push('RULE_MOR_APP_QR', 'RULE_PET');
+      if (state.rules.absurd && state.rules.absurd.id === 'KRAVAT') r.push('RULE_TIE');
+      return r;
+    }
+    function trueEligibility() {
+      const f = state.customer.file;
+      const scenario = dlg.state.scenario;
+      if (scenario && scenario.upsellEligibility) return scenario.upsellEligibility;
+      const a = F.assess({ income: f.trueIncome, debt: f.debt, score: f.score }, { amount: state.customer.requestedAmount, term: state.customer.requestedTerm }, state.day);
+      return F.eligibility({ score: f.score, cashflow: f.cashflow, dti: a.dti, hostile: f.hostile });
+    }
+    function truth(offer) {
+      const f = state.customer.file;
+      return F.assess({ income: f.trueIncome, debt: f.debt, score: f.score, roiRisk: f.roiRisk, ledgerPenalty: f.ledgerPenalty, collateral: f.collateral },
+        { amount: offer.amount, term: offer.termMonths, collateral: offer.requiresCollateral }, state.day);
+    }
+
+    /* ---------- fraksiyonlar ve perkler ---------- */
+    function addPoints(faction, amount, why) {
+      if (!amount || !(faction in state.factions)) return;
+      const value = Math.max(0, Math.min(MAX_POINTS, state.factions[faction] + Math.round(amount)));
+      const delta = value - state.factions[faction];
+      state.factions[faction] = value;
+      if (delta) state.reputation.unshift({ day: state.day, minute: state.minute, faction, delta, why: why || '' });
+      if (state.reputation.length > 40) state.reputation.length = 40;
+      emit('factions', { faction, delta, value });
+      content.PERKS.filter(k => k.faction === faction && !state.perks[k.id] && value >= content.PERK_LEVELS[k.level - 1])
+        .forEach(k => { state.perks[k.id] = true; emit('perkOpen', k); });
+    }
+    const applyPoints = (points, why) => Object.keys(points || {}).forEach(k => addPoints(k === 'management' ? 'yonetim' : k, points[k], why));
+    function perkCooldown(id) {
+      const perk = content.PERKS.find(k => k.id === id);
+      if (!perk || !perk.active || !(id in state.perkUsed)) return 0;
+      return Math.max(0, state.perkUsed[id] + perk.cooldown - state.day);
+    }
+    const isCrisis = m => !!(m.effect && (m.effect.minScore || m.effect.fxSpike));
+    function canUsePerk(id) {
+      const perk = content.PERKS.find(k => k.id === id);
+      if (!perk || !perk.active || !state.perks[id] || state.phase !== 'shift' || perkCooldown(id) > 0) return false;
+      if (id === 'ifsa') return !!(state.rules.absurd || state.rules.morApp);
+      if (id === 'ortbas') return state.strikes > 0;
+      if (id === 'erteleme') return pending.some(isCrisis);
+      return false;
+    }
+    function usePerk(id, target) {
+      if (!canUsePerk(id)) return false;
+      let detail = null;
+      if (id === 'ifsa') {
+        detail = target === 'morApp' && state.rules.morApp ? 'morApp' : state.rules.absurd ? 'absurd' : 'morApp';
+        state.rules = Object.assign({}, state.rules, detail === 'absurd' ? { absurd: null } : { morApp: false });
+        state.cancelled[detail] = true;
+      } else if (id === 'ortbas') state.strikes -= 1;
+      else {
+        postponed = postponed.concat(pending.filter(isCrisis));
+        pending = pending.filter(m => !isCrisis(m));
+      }
+      state.perkUsed[id] = state.day;
+      emit('perkUsed', { id, detail });
+      if (id === 'ifsa') { emit('rulesChanged', { detail }); emit('choices'); }
+      return true;
+    }
+    const glassProof = () => !!state.perks.protokol;
+    const scatterFactor = () => (state.upgrades.klips ? 0.25 : 1) * (state.perks.refleks ? 0.4 : 1);
+    // GDD 8.1: yaşam giderleri sonsuz modda enflasyon çarpanıyla büyür
+    const dayExpenses = info => info.expenses.map(e => {
+      const amount = Math.round(e.amount * F.inflation(info.day));
+      return { label: e.label, amount: e.absurd && state.perks.tepki ? Math.ceil(amount / 2) : amount };
+    });
+    function tantrum(type) {
+      const leaving = decided;
+      if (type === 'cam') {
+        state.punches += 1;
+        const blocked = glassProof() || (!!state.upgrades.zirhliCam && state.punches === 1);
+        if (!blocked) state.cracks = Math.min(MAX_CRACKS, state.cracks + 1);
+        emit('tantrum', { type, blocked, cracks: state.cracks, leaving });
+      } else {
+        slapped = true;
+        if (leaving) state.messy = true;
+        emit('tantrum', { type, blocked: false, factor: scatterFactor(), leaving });
+      }
+    }
+
+    /* ---------- diyalog etkileri ---------- */
+    function dialogueEffect(e) {
+      if (e.cash > 0) {
+        state.today.specialLabel = 'Diyalog primleri ve hediyeler';
+        const gain = Math.round(e.cash * (state.story.pressDay === state.day ? 1.1 : 1));
+        talkCash += gain;
+        earn('special', gain);
+      } else if (e.cash < 0) pay('gifts', -e.cash);
+      if (e.faction) applyPoints(e.faction, state.customer.name);
+      if (e.bankProfit) state.bankProfit += e.bankProfit;
+      if (e.auditRisk) addRisk(e.auditRisk);
+      if (e.reveals) {
+        Object.assign(os.state.reveals, e.reveals);
+        os.state.intel += 1;
+        emit('intel', e.reveals);
+      }
+      (e.setFlags || []).forEach(flag => {
+        if (flag === 'FLAG_SWAGGY_RECOVERED') state.story.swaggyReturnDay = state.day + 2;
+        if (flag === 'FLAG_BURAK_THANKS') state.story.burakReturnDay = state.day + 2;
+        if (flag === 'FLAG_MORALE') state.story.moraleDay = state.day + 1;
+        if (flag === 'FLAG_PRESS_GOOD') state.story.pressDay = state.day + 1;
+      });
+      if (e.roundCash && state.customer.coin) {
+        const slip = state.customer.slip;
+        slip.amount = slip.cashOut = state.customer.requestedAmount = state.customer.coin.rounded;
+        slip.amountText = content.formatTL(slip.amount);
+        state.customer.coin.told = true;
+        emit('slipChanged', state.customer);
+      }
+      if (e.triggerEvent === 'TRIGGER_GLASS_CRACK') tantrum('cam');
+      if (e.triggerEvent === 'TRIGGER_SLIPPER_SLAP') tantrum('terlik');
+      if (e.triggerEvent === 'TRIGGER_PRESS_SCANDAL') { state.story.scandalDay = state.day + 1; emit('scandal'); }
+      if (e.triggerEvent === 'UNLOCK_PERK_BURHI_DISCOUNT') { state.shield = true; emit('shield'); }
+      if (e.decisionOverride && e.decisionOverride !== 'FORCE_REJECT') os.autoCode(e.decisionOverride === 'APPROVE_COUNTER' ? 'COUNTER' : 'APPROVE');
+      emit('hud');
+    }
+    function addRisk(amount) {
+      state.auditRisk = Math.max(0, Math.min(100, state.auditRisk + amount));
+      emit('risk', { value: state.auditRisk, delta: amount });
+    }
+    function tea() {
+      state.today.tea += 1;
+      pay('gifts', ECON.teaCost);
+      emit('hud');
+    }
+    function stall() { stalled = true; }
+    function finishDialogue(decision) {
+      if (!state.customer) return;
+      if (decision === 'walkout') walkout();
+      else {
+        spoken = decision;                         // söz verildi; damgayı oyuncu basar
+        dlg.hold(decision, decision === 'red' || !cashDue() || vault.trayTotal() > 0);   // geriye yalnız damga kaldıysa sabır donar
+        emit('spoken', { decision });
+        emit('choices');
+      }
+    }
+
+    /* ---------- gün akışı ---------- */
+    function startDay(day) {
+      state.day = day;
+      state.dayInfo = content.getDay(day);
+      state.rules = Object.assign({}, state.dayInfo.rules);
+      state.minute = OPEN;
+      state.pausedByOS = state.inVault = false;
+      state.queueNo = 0;
+      dlg.stop();
+      os.reset();
+      vault.startDay();
+      Object.assign(state, {
+        customer: null, bribe: null, messages: [], sent: [], scoreUpdate: null, fxSpike: 1, fxSpikeAt: null, report: null,
+        cracks: 0, punches: 0, messy: false, cancelled: {}, outageLeft: 0
+      });
+      os.state.serverOutage503 = false;
+      warned = false;
+      closing = null;
+      closeTimer = 0;
+      todayExtras = nextDayExpenses;
+      nextDayExpenses = [];
+      state.today = {
+        served: 0, correct: 0, mistakes: 0, bonus: 0, security: 0, bribe: 0, special: 0, specialLabel: '',
+        fines: 0, gifts: 0, tea: 0, warned: false, badLoans: 0, losses: 0, startCash: state.cash, pendingBad: []
+      };
+      generator = content.createGenerator(day, rng);
+      postponed = postponed.filter(m => (m.effect.minScore || 0) > (state.rules.minScore || 0) || m.effect.fxSpike);
+      pending = state.dayInfo.messages.concat(postponed).sort((a, b) => a.minute - b.minute);
+      postponed = [];
+      state.phase = 'brief';
+      emit('day', { day, info: state.dayInfo });
+    }
+    function beginShift() {
+      if (state.phase !== 'brief') return false;
+      state.phase = 'shift';
+      emit('shift', { day: state.day });
+      return true;
+    }
+    function deliverMessages() {
+      while (pending.length && pending[0].minute <= state.minute) {
+        const msg = Object.assign({}, pending.shift(), { read: false, answered: null });
+        state.messages.push(msg);
+        const e = msg.effect || {};
+        if (e.minScore > (state.rules.minScore || 0)) {
+          state.rules = Object.assign({}, state.rules, { minScore: e.minScore });
+          state.scoreUpdate = e.minScore;
+        }
+        if (e.fxSpike) {
+          state.fxSpike = e.fxSpike;
+          state.fxSpikeAt = state.minute;
+          os.invalidateFx();
+          emit('fxSpike', { factor: e.fxSpike });
+        }
+        if (e.outage503) {
+          state.outageLeft = e.outage503;
+          os.state.serverOutage503 = true;
+          if (state.customer) state.customer.offline = true;
+        }
+        emit('message', msg);
+      }
+    }
+    function tick(dt) {
+      if (state.pausedByOS) return;
+      vault.tick(dt);                              // makine gerçek zamanlı çalışır
+      if (state.inVault) { vaultTick(dt); dt *= VAULT_SPEED; }
+      if (state.phase === 'shift' || state.phase === 'closing') dlg.tick(dt);
+      if (state.phase === 'shift') {
+        const speed = (CLOSE - OPEN) / (DAY_SECONDS * (state.upgrades.espresso ? ESPRESSO : 1));
+        state.minute = Math.min(CLOSE, state.minute + dt * speed);
+        deliverMessages();
+        const crisis = pending.find(isCrisis);
+        if (state.perks.vip && !warned && crisis && crisis.minute - state.minute <= WARNING_SECONDS * speed) {
+          warned = true;
+          emit('crisisWarning', crisis);
+        }
+        emit('clock', { minute: state.minute });
+        if (state.minute >= CLOSE) {
+          state.phase = 'closing';
+          closeTimer = CLOSE_DELAY;
+          emit('shiftOver', { waiting: !!state.customer });
+        }
+      } else if (state.phase === 'closing' && !state.customer) {
+        closeTimer -= dt;
+        if (closeTimer <= 0) closeBooks();
+      }
+    }
+    /* Mesai sonu: önce batık krediler, sonra denetim, en son bilanço */
+    function closeBooks() {
+      if (!closing) {
+        closing = state.today.pendingBad.map(b => () => {
+          const fine = Math.min(ECON.badLoanCap - state.today.badLoans, Math.round(b.amount * ECON.badLoanRate));
+          state.today.badLoans += Math.max(0, fine);
+          strike('batik', Math.max(0, fine), b.customer, 'onay', b.faults, 'losses');
+        });
+        const risk = Math.round(state.auditRisk * (state.perks.arkaKapi ? 0.5 : 1));
+        if (risk > 0) {
+          closing.push(() => {
+            if (rng() * 100 < risk) {
+              state.auditRisk = 0;
+              strike('denetimSonu', ECON.auditFine, null, 'onay', [], 'fines', { risk });
+            } else {
+              state.auditRisk = Math.floor(state.auditRisk / 2);
+              emit('auditPassed', { risk });
+              return false;
+            }
+          });
+        }
+      }
+      while (closing.length) {
+        if (closing.shift()() !== false) {
+          if (state.strikes >= MAX_STRIKES) return end('kovulma');
+          closeTimer = 1;
+          return;
+        }
+      }
+      openReport();
+    }
+
+    /* ---------- arka kasa odası ---------- */
+    const cueOf = c => VAULT_CUES[c.special] ? c.special : 'genel';
+    function nextCue() {
+      const [a, b] = VAULT_CUES[cueOf(state.customer)].every;
+      cueIn = a + rng() * (b - a);
+    }
+    function goVault() {
+      if (state.inVault || state.pausedByOS || (state.phase !== 'shift' && state.phase !== 'closing')) return false;
+      if (state.customer && state.customer.robberyNote) { emit('vaultBlocked'); return false; }
+      state.inVault = true;
+      vault.layOwn();
+      state.vaultTime = 0;
+      vaultWorked = false;
+      cueCount = 0;
+      if (state.customer) { nextCue(); cueIn *= 0.4; }
+      emit('VAULT_OPENED');
+      return true;
+    }
+    function leaveVault() {
+      if (!state.inVault) return false;
+      state.inVault = false;
+      if (vaultWorked) dlg.touch();               // boş gidip gelmek müşteriyi oyalamaz
+      const goblin = !!state.customer && state.customer.special === 'burhi' && state.vaultTime >= GOBLIN_AFTER;
+      if (spoken === 'onay' && vault.trayTotal() > 0) dlg.hold(spoken, true);   // nakit hazır: geriye yalnız damga kaldı
+      emit('VAULT_CLOSED', { goblin, first: goblin && !goblinSeen });
+      if (goblin) goblinSeen = true;
+      emit('choices');
+      return true;
+    }
+    function vaultTick(dt) {
+      state.vaultTime += dt;
+      if (!state.customer) return;
+      cueIn -= dt;
+      if (cueIn > 0) return;
+      const id = cueOf(state.customer), cue = VAULT_CUES[id], lines = content.VAULT_LINES[id];
+      emit('vaultCue', { id, name: state.customer.name, sfx: cue.sfx, text: lines[cueCount % lines.length] });
+      cueCount += 1;
+      nextCue();
+      if (cue.anger) dlg.annoy(cue.anger);
+    }
+    /* Müşteriye elden verilecek tutar (yoksa 0) */
+    const cashDue = () => (state.customer && state.customer.slip && state.customer.slip.cashOut) || 0;
+    /* Onayın para tarafı: çekimde teslim, yatırmada sayım */
+    function settleCash(c, result, after) {
+      const due = cashDue(), given = vault.trayTotal();
+      if (due) {
+        const diff = given - due;
+        vault.deliver();
+        if (diff) {
+          result.ok = false;
+          result.outcome = 'sayim';
+          result.diff = diff;
+          after.push(() => strike('sayim', Math.min(Math.abs(diff), ECON.countDiffCap), c, 'onay', [], null, { diff, target: due, coinAsked: !!c.coin && !c.coin.told }));
+        } else countBonus(result);
+      } else if (c.slip && c.slip.type === 'yatirma') {
+        if (vault.state.counted) countBonus(result);
+        if (c.partial && c.partial.answer === 'durust') {
+          earn('bonus', ECON.cleanBonus);
+          result.clean = ECON.cleanBonus;
+          state.stats.fakesCaught += 1;
+        }
+        vault.bank(c.notes);
+      }
+    }
+    function countBonus(result) {
+      earn('bonus', ECON.countBonus);
+      result.counted = ECON.countBonus;
+    }
+
+    /* ---------- kısmi sahte yatırma (DIALOGUE_DESIGN §3.9) ---------- */
+    function checkPartial(source) {
+      const c = state.customer;
+      if (!c || !c.slip || c.slip.type !== 'yatirma' || c.partial) return;
+      const sum = list => list.reduce((t, n) => t + n.value * (n.count || 1), 0);
+      const fake = sum(c.notes.filter(n => n.fake)), total = sum(c.notes);
+      if (!fake || fake === total) return;           // hepsi sahteyse yatıracak bir şey yok
+      c.partial = { total, fake, real: total - fake, source, answer: null };
+      os.discover('FLAG_PARTIAL_COUNTERFEIT');
+      emit('partial', c.partial);
+      emit('choices');
+    }
+    /* Müşteriye soruldu: dürüst %65, vazgeçen %20, dolandırıcı %15 */
+    function answerPartial() {
+      const c = state.customer, roll = rng(), p = c.partial;
+      p.answer = roll < 0.65 ? 'durust' : roll < 0.85 ? 'vazgecti' : 'dolandirici';
+      if (p.answer === 'durust') {
+        c.seized = c.notes.filter(n => n.fake);
+        c.notes = c.notes.filter(n => !n.fake);
+        c.slip.amount = c.requestedAmount = p.real;
+        c.slip.amountText = content.formatTL(p.real);
+        vault.seize();
+        emit('slipChanged', c);
+        emit('seized', c);
+      } else if (p.answer === 'dolandirici') {
+        c.bribe = { amount: ECON.fakeBribe, text: '' };
+        state.bribe = 'bekliyor';
+      }
+      emit('partialAnswer', p);
+      return p;
+    }
+
+    /* ---------- ObrukOS ---------- */
+    function openOS() {
+      if (state.inVault) return false;
+      if (state.pausedByOS || (state.phase !== 'shift' && state.phase !== 'closing')) return false;
+      if (state.customer && state.customer.robberyNote) { emit('osBlocked'); return false; }
+      state.pausedByOS = true;
+      emit('OS_OPENED');
+      return true;
+    }
+    function closeOS() {
+      if (!state.pausedByOS) return false;
+      state.pausedByOS = false;
+      dlg.touch();
+      emit('OS_CLOSED');
+      emit('choices');
+      return true;
+    }
+    function markUv() {
+      if (state.customer && !state.customer.uvScanned) { state.customer.uvScanned = true; emit('uvScanned'); }
+      checkPartial('uv');
+    }
+    function answerMail(id, key) {
+      const m = state.messages.find(x => x.id === id);
+      if (!m || !m.offer || m.answered || !m.offer[key]) return null;
+      const fx = m.offer[key];
+      m.answered = key;
+      if (fx.cash > 0) { state.today.specialLabel = 'Diyalog primleri ve hediyeler'; earn('special', fx.cash); }
+      if (fx.cash < 0) pay('gifts', -fx.cash);
+      applyPoints(fx.points, m.from);
+      if (fx.auditRisk) addRisk(fx.auditRisk);
+      state.sent.unshift({ minute: state.minute, to: m.from, title: 'YNT: ' + m.title, text: { kabul: 'Kabul edildi.', red: 'Reddedildi.', ihbar: 'Müdüre iletildi.' }[key], reply: fx.reply });
+      emit('hud');
+      return fx;
+    }
+
+    /* ---------- müşteri ---------- */
+    function seat(customer) {
+      state.customer = customer;
+      decided = false;
+      slapped = false;
+      forceArmed = null;
+      stalled = false;
+      spoken = null;
+      talkCash = 0;
+      customer.uvScanned = false;
+      customer.offline = false;
+      customer.requestedAmount = customer.slip ? customer.slip.amount : 0;
+      customer.requestedTerm = customer.slip ? customer.slip.term : 0;
+      cashArmed = false;
+      vault.newCustomer();
+      state.queueNo += 1;
+      const ticket = customer.ticket || { no: null, label: null };
+      customer.ticketNo = ticket.no == null ? state.queueNo : ticket.no < 0 ? (state.queueNo + ticket.no > 0 ? state.queueNo + ticket.no : 990 + state.queueNo) : ticket.no;
+      customer.ticketLabel = ticket.label || null;
+      state.bribe = customer.bribe ? 'bekliyor' : null;
+      if (customer.special) state.story.met[customer.special] += 1;
+      if (customer.special === 'swaggyFakir') state.story.ygcRefused = false;
+      if (customer.scenarioId === 'burak_return') state.story.burakReturnDay = null;
+      if (customer.scenarioId === 'swaggy_return') state.story.swaggyReturnDay = null;
+      if (state.outageLeft > 0) state.outageLeft -= 1;
+      else os.state.serverOutage503 = false;
+      customer.offline = os.state.serverOutage503;
+      arrivalRules = state.rules;
+      arrivalFx = state.day >= 3 ? fxNow() : null;
+      os.reset();
+      const messy = state.messy;
+      state.messy = false;
+      emit('customer', { customer, messy, factor: scatterFactor() });
+      dlg.start(customer, {
+        patienceBonus: state.story.moraleDay === state.day ? 15 : 0,
+        drainMul: state.story.scandalDay === state.day ? 1.2 : 1
+      });
+      return customer;
+    }
+    const context = () => ({ minute: state.minute, rules: state.rules, story: state.story, fx: fxRate, factions: state.factions });
+    function callNext() {
+      if (state.phase !== 'shift' || state.customer || state.pausedByOS || state.inVault) return null;
+      return seat(generator.next(context()));
+    }
+    function summon(id) {        // deneme ve test için: karakteri hemen gişeye çağırır
+      if (state.phase !== 'shift' || state.customer || state.pausedByOS || state.inVault) return null;
+      return seat(generator.special(id, context()));
+    }
+    function bribeOffer() { return Math.round(state.customer.bribe.amount * (state.perks.arkaKapi ? 1.25 : 1)); }
+    function answerBribe(accept) {
+      if (!state.customer || state.bribe !== 'bekliyor') return false;
+      state.bribe = accept ? 'kabul' : 'red';
+      const amount = bribeAmount = bribeOffer();
+      if (accept) state.cash += amount;
+      dlg.say(accept ? 'Güzel. Şimdi şu damgayı da vurdun mu, tanışmamış oluruz.' : 'Peki. Bazı insanlara iyilik yaramıyor.');
+      emit('bribeResult', { accepted: !!accept, amount });
+      return true;
+    }
+
+    function strike(kind, fineOverride, customer, decision, faults, bucket, extra) {
+      streak = 0;
+      state.stats.mistakes += 1;
+      state.today.mistakes += 1;
+      // Günün ilk sıradan hatası sözlü uyarıdır; ağır kusurlar doğrudan ihtardır
+      const mild = !state.today.warned && ['hata', 'yanlisAlarm'].includes(kind);
+      if (mild) {
+        state.today.warned = true;
+        applyPoints(content.FACTION_RULES.mistake, 'Uyarı');
+        notice(kind, 0, customer, decision, faults, 0, bucket, Object.assign({ warning: true }, extra));
+        return;
+      }
+      state.strikes += 1;
+      const fine = fineOverride != null ? fineOverride : ECON.fines[Math.min(state.strikes, ECON.fines.length) - 1];
+      applyPoints(content.FACTION_RULES.mistake, 'İhtar');
+      notice(kind, fine, customer, decision, faults, state.strikes, bucket, extra);
+    }
+    function notice(kind, amount, customer, decision, faults, strikeNo, bucket, extra) {
+      let fine = amount;
+      const shield = state.shield && fine > 0;
+      if (shield) { fine = Math.ceil(fine / 2); state.shield = false; }
+      if (fine) pay(bucket || 'fines', fine);
+      const citation = content.citation(Object.assign({ customer, decision, faults, strikeNo, fine, kind, shield }, extra));
+      state.lastCitation = citation;
+      state.history.unshift({ day: state.day, minute: state.minute, title: citation.title, lines: citation.lines, fine, strike: strikeNo > 0 });
+      emit('citation', citation);
+    }
+    function reward(key, amount) {
+      if (miscount) return 0;                      // para yanlış sayıldıysa işlem doğru sayılmaz
+      const value = Math.round(amount * (state.story.pressDay === state.day ? 1.1 : 1));
+      state.stats.correct += 1;
+      state.today.correct += 1;
+      streak += 1;
+      if (streak >= STREAK_CLEARS && state.strikes > 0) {
+        streak = 0;
+        state.strikes -= 1;
+        emit('strikeCleared');
+      }
+      applyPoints(content.FACTION_RULES.correct, 'Doğru işlem');
+      earn(key, value);
+      return value;
+    }
+
+    /* ---------- karar ---------- */
+    function codeProblem(decision) {
+      const c = state.customer, code = os.state.activeDecisionCode;
+      if (!isComplex(c) || decision === 'guvenlik' || (c.offline && !code)) return null;
+      if (decision === 'onay') {
+        if (!code || code.type === 'REJECT') return 'Kompleks işlem ObrukOS onay kodu ister.';
+        if ((code.type === 'COUNTER' || code.type === 'UPSELL') && code.status !== 'ACCEPTED') {
+          return code.status === 'REFUSED' ? 'Müşteri bu teklifi reddetti. Yeni kod gerekir.' : 'Teklif henüz müşteriye sunulup kabul edilmedi.';
+        }
+        return null;
+      }
+      return code && code.type === 'REJECT' ? null : 'Resmi red için gerekçeli OBR-RED kodu gerekir.';
+    }
+
+    function decide(decision) {
+      if ((state.phase !== 'shift' && state.phase !== 'closing') || !state.customer || state.pausedByOS || state.inVault || decided) return null;
+      if (!['onay', 'red', 'guvenlik'].includes(decision)) return null;
+      const customer = state.customer;
+      const override = dlg.state.override;
+      const free = decision === 'onay' ? !!override && override !== 'FORCE_REJECT' : decision === 'red' && (override === 'FORCE_REJECT' || spoken === 'red');
+      if (((override && override !== 'FORCE_REJECT') || spoken === 'onay') && decision !== 'onay') {      // ödülünü aldığı sözden dönemez
+        emit('promised');
+        return { blocked: true };
+      }
+      if ((override === 'FORCE_REJECT' || spoken === 'red') && decision === 'onay') {
+        emit('refused');
+        return { blocked: true };
+      }
+      const problem = free ? null : codeProblem(decision);
+      if (problem && forceArmed !== decision) {
+        forceArmed = decision;
+        emit('codeMissing', { decision, reason: problem });
+        return { blocked: true };
+      }
+      if (decision === 'onay' && cashDue() && !vault.trayTotal() && !cashArmed) {
+        cashArmed = true;
+        emit('cashMissing', { target: cashDue() });
+        return { blocked: true };
+      }
+      if (decision === 'onay' && !cashArmed && customer.slip && customer.slip.type === 'yatirma' && !vault.state.counted && customer.notes.some(n => n.count === 100)) {
+        cashArmed = true;
+        emit('countMissing');
+        return { blocked: true };
+      }
+      if (state.bribe === 'bekliyor') answerBribe(false);
+      const bribed = state.bribe === 'kabul';
+      const verdict = content.evaluate(customer, liveRules());
+      const earlier = content.evaluate(customer, Object.assign({}, arrivalRules, arrivalFx ? { fxNow: arrivalFx } : null));
+      const accepted = verdict.accept.includes(decision) || earlier.accept.includes(decision) || (customer.kind === 'rusvet' && decision === 'guvenlik') ||
+        (customer.offline && decision === 'onay' && verdict.faults.every(f => NET_FAULTS.includes(f.code)));
+      const faults = verdict.faults;
+      const faked = faults.some(f => f.code === 'SAHTE_PARA' || f.code === 'SAHTE_BELGE' || f.code === 'MASAK');
+      const code = os.state.activeDecisionCode;
+      const special = customer.event ? customer.event.outcomes[decision] : null;
+
+      decided = true;
+      miscount = decision === 'onay' && !!cashDue() && vault.trayTotal() !== cashDue();
+      const act = { customer, decision, override, accepted, verdict, faults, faked, code, special, bribed, late: earlier.accept.includes(decision) };
+      const result = { customer, decision, ok: true, earned: 0, extra: 0, outcome: 'dogru', tantrum: null };
+      const after = [];                       // 'resolved' olayından sonra kesilecek ihtarlar
+      if (customer.robberyNote) resolveRobbery(act, result, after);
+      else if (bribed && decision === 'onay') resolveBribe(act, result, after, problem);
+      else {
+        if (bribed) state.cash -= bribeAmount;      // zarf iade
+        if (customer.kind === 'rusvet' && accepted) applyPoints(content.FACTION_RULES.bribeRefused, 'Zarf reddi');
+        if (problem) {
+          result.ok = false;
+          result.outcome = 'prosedur';
+          after.push(() => strike('prosedur', null, customer, decision, faults));
+        } else if (free && decision === 'onay') {
+          result.outcome = 'diyalog';
+          if (!miscount) { state.stats.correct += 1; state.today.correct += 1; }
+        } else if (decision === 'onay') resolveApprove(act, result, after);
+        else if (decision === 'red') resolveReject(act, result, after, free);
+        else resolveSecurity(act, result, after);
+      }
+      if (decision === 'onay' && ['dogru', 'diyalog', 'esnetme', 'onaylandi'].includes(result.outcome)) settleCash(customer, result, after);
+      else if (decision !== 'onay' && result.ok && vault.state.counted) countBonus(result);
+      // Diyalogsuz damga: karakterin yedek tepkisi
+      if (special && !override && !customer.robberyNote) {
+        after.push(() => {
+          const lifted = decision === 'onay' && special.bend && !faults.length;
+          applyPoints(lifted ? Object.assign({}, special.points, { yonetim: 0 }) : special.points, customer.name);
+          if (special.tomorrow) nextDayExpenses.push(special.tomorrow);
+          if (special.tantrum) tantrum(special.tantrum);
+        });
+        result.tantrum = special.tantrum || null;
+      }
+      if (customer.special === 'swaggy') state.story.ygcRefused = decision !== 'onay';
+      leave(result, after);
+      return result;
+    }
+
+    function leave(result, after) {
+      dlg.stop();
+      if (slapped) state.messy = true;            // terlik indiyse sonraki belgeler de dağınık iner
+      vault.clear();
+      state.customer = null;
+      state.bribe = null;
+      state.stats.served += 1;
+      state.today.served += 1;
+      emit('resolved', result);
+      after.forEach(fn => fn());
+      os.state.activeDecisionCode = null;
+      emit('osCode', null);
+      if (state.strikes >= MAX_STRIKES) end('kovulma');
+      else if (state.phase === 'closing') closeTimer = CLOSE_DELAY;
+    }
+
+    function resolveRobbery(a, result, after) {
+      if (a.decision === 'guvenlik') {
+        state.stats.robbersCaught += 1;
+        result.earned = reward('security', (ECON.securityReward + (stalled ? STALL_BONUS : 0)) * (state.perks.refleks ? 2 : 1));
+        result.outcome = 'yakalandi';
+      } else if (a.decision === 'red') result.outcome = 'kacti';
+      else {
+        result.ok = false;
+        result.outcome = 'soygun';
+        after.push(() => strike('soygun', ECON.robberyFine, a.customer, a.decision, a.faults));
+      }
+    }
+    function resolveBribe(a, result, after, problem) {
+      state.stats.bribes += 1;
+      state.stats.totalEarned += bribeAmount;
+      state.today.bribe += bribeAmount;
+      const audited = rng() < ECON.auditChance * (state.perks.arkaKapi ? 0.5 : 1);
+      result.ok = !audited && !problem;
+      result.outcome = audited ? 'denetim' : problem ? 'prosedur' : 'rusvet';
+      after.push(() => {
+        applyPoints(content.FACTION_RULES.bribeTaken, 'Zarf');
+        if (a.customer.partial) addRisk(ECON.fakeBribeRisk);     // sahteyi bilerek yatırdı
+        if (audited) strike('denetim', ECON.auditFine, a.customer, a.decision, a.faults);
+        else if (problem) strike('prosedur', null, a.customer, a.decision, a.faults);
+      });
+    }
+    function resolveApprove(a, result, after) {
+      const c = a.customer, p = a.code && a.code.payload;
+      if (a.code && a.code.type === 'FX') {
+        const slip = c.slip.fx;
+        if (a.code.invalidReason) {                 // sıçramadan önceki kurla damga
+          const gap = Math.round(Math.abs(fxRate(p.cur) - p.rate) * p.units);
+          result.ok = false;
+          result.outcome = 'eskiKur';
+          after.push(() => notice('eskiKur', Math.max(2500, Math.min(10000, gap)), c, 'onay', a.faults, 0));
+          return;
+        }
+        if (a.accepted && (p.cur !== slip.cur || p.units !== slip.units)) {
+          result.ok = false;
+          result.outcome = 'prosedur';
+          after.push(() => strike('prosedur', null, c, 'onay', []));
+          return;
+        }
+      }
+      const plain = !a.code || a.code.type === 'APPROVE';
+      const hard = a.accepted ? [] : a.faults.filter(f => !LATE_FAULTS.includes(f.code));
+      if (hard.length || (a.special && a.special.bend && !a.accepted && plain)) {
+        if (a.special && a.special.bend) {          // karakter için bilerek esnetme: risk gün sonuna birikir
+          addRisk(Math.round((a.special.risk || 0) * 100));
+          result.outcome = 'esnetme';
+          if (a.special.cash) { state.today.specialLabel = 'Diyalog primleri ve hediyeler'; earn('special', a.special.cash); result.extra = a.special.cash; }
+          return;
+        }
+        result.ok = false;
+        result.outcome = 'hata';
+        after.push(() => strike('hata', null, c, 'onay', a.faults));
+        return;
+      }
+      if (!isComplex(c)) {
+        result.earned = reward('bonus', ECON.bonus + (a.special && a.special.cash || 0));
+        return;
+      }
+      if (!a.code) { result.earned = reward('bonus', ECON.complexBonus); return; }      // 503: kodsuz damga serbest
+      if (a.code.type === 'FX') { result.earned = reward('bonus', ECON.complexBonus); return; }
+
+      const t = truth(p);
+      const late = a.faults.filter(f => f.code === 'SAHTE_GELIR' || f.code === 'BATIK_ROI');
+      if (!late.length && t.dti > 0.55) late.push({ code: 'DTI', reasonId: 'DTI', text: 'Gerçek gelirle DTI %' + Math.round(t.dti * 100) + '; taksit ' + content.formatTL(t.monthly) + '.' });
+      if (!late.length && t.pd > 0.55) late.push({ code: 'PD', reasonId: 'BATIK_PROJE', text: 'Temerrüt olasılığı %' + Math.round(t.pd * 100) + ' idi.' });
+      let bonus = a.code.type === 'APPROVE' ? ECON.complexBonus : p.estimatedBonus;
+      const spec = roiSpec(c);
+      if (spec && !spec.fraud && !late.length) bonus = Math.max(bonus, spec.reward || 0);
+      if (a.code.type === 'UPSELL') {
+        state.stats.upsells += 1;
+        state.bankProfit += Math.round((p.amount - c.requestedAmount) * 0.07);
+        applyPoints({ yonetim: 8 + Math.min(7, p.packages.length * 3) }, 'Upsell');
+      }
+      state.bankProfit += Math.max(0, Math.round(t.ev / 2));
+      if (a.special && a.special.cash) bonus += a.special.cash;
+      if (late.length) {
+        state.today.pendingBad.push({ customer: c, faults: late, amount: p.amount });
+        earn('bonus', ECON.complexBonus);
+        result.earned = ECON.complexBonus;
+        result.outcome = 'onaylandi';
+      } else result.earned = reward('bonus', bonus);
+    }
+    function resolveReject(a, result, after, free) {
+      const c = a.customer;
+      if (!a.accepted && free) {                     // sonucu diyalog zaten kesti
+        result.outcome = 'diyalog';
+        return;
+      }
+      if (!a.accepted) {
+        result.ok = false;
+        result.outcome = 'hata';
+        after.push(() => strike('hata', null, c, 'red', a.faults));
+        return;
+      }
+      if (!isComplex(c) || free || !a.code) {
+        if (a.faked) state.stats.fakesCaught += 1;
+        result.earned = reward('bonus', isComplex(c) ? ECON.complexBonus : ECON.bonus);
+        return;
+      }
+      const chosen = a.code.payload.rejectReasonId;
+      const reason = F.REASONS.concat(F.FX_REASONS).find(r => r.id === chosen);
+      const all = a.faults.concat(content.evaluate(c, Object.assign({}, arrivalRules, arrivalFx ? { fxNow: arrivalFx } : null)).faults);
+      if (!reason || !all.some(f => reason.codes.includes(f.code))) {
+        state.wrongReasons += 1;
+        result.ok = false;
+        result.outcome = 'gerekce';
+        const again = state.wrongReasons > 1;
+        after.push(() => (again ? strike('gerekce', null, c, 'red', a.faults, null, { chosen: reason && reason.name })
+          : notice('gerekce', ECON.wrongReasonFine, c, 'red', a.faults, 0, null, { chosen: reason && reason.name })));
+        return;
+      }
+      if (a.verdict.soft) {                          // kurtarılabilirdi: ihtar yok, prim yok
+        const spec = roiSpec(c);
+        result.outcome = 'firsat';
+        if (spec && !spec.fraud) { pay('losses', ECON.lostRoi); result.extra = -ECON.lostRoi; }
+        state.stats.correct += 1;
+        state.today.correct += 1;
+        return;
+      }
+      if (a.faked) state.stats.fakesCaught += 1;
+      result.earned = reward('bonus', ECON.complexBonus + (a.code.payload.proven ? PROOF_BONUS : 0));
+      result.proven = a.code.payload.proven;
+    }
+    function resolveSecurity(a, result, after) {
+      if (!a.accepted) {
+        result.ok = false;
+        result.outcome = 'yanlisAlarm';
+        after.push(() => strike('yanlisAlarm', null, a.customer, 'guvenlik', a.faults));
+        return;
+      }
+      if (a.faked) state.stats.fakesCaught += 1;
+      const fraud = a.customer.partial && a.customer.partial.answer === 'dolandirici';
+      const base = fraud ? ECON.fraudReward : isComplex(a.customer) ? ECON.complexBonus : ECON.bonus * 2;
+      result.earned = reward('security', base * (os.state.silentReportFiled ? 1.5 : 1));
+      result.outcome = 'ihbar';
+    }
+    const roiSpec = c => (c.scenarioId ? FVD.Dialogues.roi.find(r => r.scenarioId === c.scenarioId) || null : null);
+
+    function walkout() {
+      const customer = state.customer;
+      if (!customer || decided) return;
+      decided = true;
+      const verdict = content.evaluate(customer, liveRules());
+      const wronged = verdict.correct === 'onay' || verdict.soft;
+      if (state.bribe === 'kabul') state.cash -= bribeAmount;
+      state.stats.walkouts += 1;
+      // Onay sözü verilip tutulmadıysa sözün parası da gider
+      const promised = spoken === 'onay' || (dlg.state.override && dlg.state.override !== 'FORCE_REJECT');
+      const back = promised ? talkCash : 0;
+      if (back) earn('special', -back);
+      if (customer.special === 'swaggy') state.story.ygcRefused = true;
+      const after = wronged && !customer.special ? [() => addPoints('yonetim', -5, 'Müşteri kaçtı')] : [];
+      leave({ customer, decision: 'walkout', ok: false, earned: 0, extra: 0, outcome: 'kacti', wronged, back, tantrum: null }, after);
+    }
+
+    function end(type) {
+      dlg.stop();
+      state.phase = 'over';
+      state.pausedByOS = state.inVault = false;
+      state.endType = type;
+      emit('over', { type, stats: snapshotStats(), citation: type === 'kovulma' ? state.lastCitation : null });
+    }
+
+    /* ---------- bilanço ---------- */
+    function ledger() {
+      const t = state.today;
+      const salary = Math.round(ECON.salary * (state.perks.kidem ? 1.2 : 1));
+      const income = [{ label: state.perks.kidem ? 'Taban maaş (kıdem zamlı)' : 'Günlük taban maaş', amount: salary, due: true }, { label: 'Doğru işlem primi', amount: t.bonus }];
+      if (t.security) income.push({ label: 'Güvenlik ödülü', amount: t.security });
+      if (t.bribe) income.push({ label: 'Kaynağı sorulmayan zarf', amount: t.bribe });
+      if (t.special) income.push({ label: t.specialLabel, amount: t.special });
+      const expenses = dayExpenses(state.dayInfo).concat(todayExtras).map(e => ({ label: e.label, amount: e.amount, due: true }));
+      if (state.cracks && !glassProof()) {
+        expenses.push({ label: content.GLASS.label, amount: state.upgrades.zirhliCam ? content.GLASS.repairArmored : content.GLASS.repair, due: true });
+      }
+      if (t.losses) expenses.push({ label: 'Batık kredi ve kaçan fırsat', amount: t.losses });
+      if (t.fines) expenses.push({ label: 'Gün içi para cezaları', amount: t.fines });
+      if (t.gifts) expenses.push({ label: 'Çay, tatlı ve gönül alma', amount: t.gifts });
+      const due = income.filter(i => i.due).reduce((s, i) => s + i.amount, 0) - expenses.filter(i => i.due).reduce((s, i) => s + i.amount, 0);
+      return { startCash: t.startCash, income, expenses, projected: state.cash + due };
+    }
+    function openReport() {
+      const t = state.today, l = ledger();
+      l.income.filter(i => i.due).forEach(i => { state.cash += i.amount; state.stats.totalEarned += i.amount; });
+      l.expenses.filter(e => e.due).forEach(e => pay(null, e.amount));
+      if (t.mistakes === 0 && t.served >= CLEAN_DAY_MIN) applyPoints(content.FACTION_RULES.cleanDay, 'Hatasız gün');
+      const cleanDay = t.mistakes <= CLEAN_DAY_MAX_ERRORS && t.served >= CLEAN_DAY_MIN;
+      const strikeRemoved = cleanDay && state.strikes > 0;
+      if (strikeRemoved) state.strikes -= 1;
+      state.report = {
+        day: state.day, startCash: t.startCash, income: l.income, expenses: l.expenses, endCash: state.cash,
+        served: t.served, correct: t.correct, mistakes: t.mistakes, cleanDay, strikeRemoved, bankProfit: state.bankProfit,
+        nextExpenses: dayExpenses(content.getDay(state.day + 1)).concat(nextDayExpenses).reduce((sum, e) => sum + e.amount, 0)
+      };
+      state.phase = 'report';
+      emit('report', state.report);
+    }
+    function buy(id) {
+      if (state.phase !== 'report' || state.upgrades[id]) return false;
+      const item = content.UPGRADES.find(u => u.id === id);
+      if (!item || state.cash < item.cost) return false;
+      pay(null, item.cost);
+      state.upgrades[id] = true;
+      return true;
+    }
+    function finishReport() {
+      if (state.phase !== 'report') return;
+      if (state.cash < 0) end('iflas');
+      else if (state.day === STORY_DAYS) {
+        state.phase = 'complete';
+        emit('complete', { stats: snapshotStats() });
+      } else startDay(state.day + 1);
+    }
+    function continueEndless() {
+      if (state.phase === 'complete') startDay(STORY_DAYS + 1);
+    }
+
+    return {
+      state, os, vault, dialogue: dlg, goVault, leaveVault, cashDue, spoken: () => spoken, startDay, beginShift, tick, callNext, decide, buy, finishReport, continueEndless, snapshotStats,
+      addPoints, canUsePerk, perkCooldown, usePerk, summon, openOS, closeOS, markUv, answerMail, answerBribe, bribeOffer,
+      isComplex, codeProblem, fxRate, ledger, liveRules, activeRules
+    };
+  }
+
+  FVD.Engine = { create, OPEN, CLOSE, DAY_SECONDS, MAX_STRIKES, STORY_DAYS };
+})();

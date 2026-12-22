@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mor Obruk Bankası (Merkez Şube #404)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/vault.css">
+<link rel="stylesheet" href="css/obrukos.css">
+</head>
+<body>
+<div id="stage">
+ <div id="gise">
+
+  <header id="topbar">
+    <div class="tb-cell"><span class="tb-label">GÜN</span><span id="hud-day">1/3</span></div>
+    <div class="tb-cell"><span id="hud-clock">09:00</span><span id="hud-progress"><i></i></span></div>
+    <div class="tb-cell"><span class="tb-label">BAKİYE</span><span id="hud-cash">0 OBD</span></div>
+    <div class="tb-cell"><span class="tb-label">İHTAR</span><span id="hud-strikes">○○○</span></div>
+    <span class="tb-gap"></span>
+    <button id="hud-more" type="button" aria-expanded="false">⚑ Frak. &amp; Genelge ▾</button>
+    <button id="btn-sound" type="button" title="Ses aç/kapa (M)">🔊</button>
+  </header>
+  <aside id="hud-card" class="hidden" aria-label="Fraksiyonlar ve günün genelgeleri">
+    <div id="hud-factions">
+      <div class="fg" data-f="jaharia"><b>JAHARIA</b><span class="fg-bar"><i></i></span><span class="fg-num">0</span></div>
+      <div class="fg" data-f="ygc"><b>YGC</b><span class="fg-bar"><i></i></span><span class="fg-num">0</span></div>
+      <div class="fg" data-f="yonetim"><b>YÖNETİM</b><span class="fg-bar"><i></i></span><span class="fg-num">0</span></div>
+    </div>
+    <div id="hud-circulars"></div>
+    <div class="hud-card-actions"><button id="btn-factions" type="button">FRAKSİYON AĞI</button><button id="btn-circulars" type="button">GENELGE KLASÖRÜ (G)</button></div>
+  </aside>
+
+  <section id="booth" aria-label="Gişe penceresi">
+    <div id="booth-scene"></div>
+    <div id="queue-led" aria-live="polite"></div>
+    <div id="customer" class="hidden"></div>
+    <div id="glass"></div>
+    <div id="bubble" class="hidden" aria-live="polite"><div id="bubble-name"></div><div id="bubble-text"></div></div>
+    <div id="booth-counter"></div>
+    <div id="mood" class="hidden"><span class="mood-label"></span><span class="mood-bar"><i></i></span></div>
+    <button id="btn-next" type="button" title="Boşluk tuşu"><span class="bell"></span><b>SIRADAKİ</b></button>
+  </section>
+
+  <section id="choices" class="hidden" aria-label="Cevap şıkları"></section>
+
+  <div id="pc-shelf">
+    <button id="pc" type="button" title="ObrukOS'u aç (TAB)">
+      <span class="pc-art"></span>
+      <span id="pc-status"></span>
+    </button>
+  </div>
+
+  <aside id="rulebook" class="hidden" aria-label="Genelge klasörü">
+    <button id="btn-rules-close" type="button" title="Kapat">X</button>
+    <div class="rb-tabs">
+      <button type="button" data-rb="gunluk" class="active">GÜNÜN GENELGELERİ</button>
+      <button type="button" data-rb="temel">TEMEL KURALLAR</button>
+      <button type="button" data-rb="rehber">İŞLEM REHBERİ</button>
+    </div>
+    <div id="rulebook-body"></div>
+  </aside>
+
+  <section id="desk" aria-label="Çalışma masası">
+    <div id="desk-surface"></div>
+    <div id="desk-items">
+      <button id="btn-rules" class="desk-item" type="button" data-item="folder" title="Genelge klasörü (G)"></button>
+      <button id="btn-uv" class="desk-item" type="button" data-item="torch" title="UV feneri (U)"></button>
+      <button id="btn-calc" class="desk-item" type="button" data-item="calc" title="Hesap makinesi (C)"></button>
+      <div id="desk-calendar" class="desk-item" data-item="calendar" title="Bugünün tarihi"><b></b><span></span></div>
+      <button id="btn-security" class="desk-item" type="button" data-item="panic" title="Tezgâh altı GÜVENLİK düğmesi (3)"></button>
+    </div>
+    <aside id="drawer" aria-label="Damga çekmecesi">
+      <button id="drawer-tab" type="button" title="Damga çekmecesi (D)"><span>◀ DAMGA</span></button>
+      <div class="drawer-body">
+        <button id="drawer-pin" type="button" title="Açık tut">📌</button>
+        <div id="code-badge" class="hidden"></div>
+        <button id="btn-approve" type="button" class="stamp" title="1 tuşu"><span class="stamp-art"></span><b>ONAYLA</b></button>
+        <button id="btn-reject" type="button" class="stamp" title="2 tuşu"><span class="stamp-art"></span><b>REDDET</b></button>
+        <button id="btn-tidy" type="button" title="Evrakları topla (R)">EVRAKLARI TOPLA (R)</button>
+      </div>
+    </aside>
+  </section>
+
+  <div id="calculator" class="hidden" aria-label="Hesap makinesi"><output class="calc-out">0</output><div class="calc-keys"></div></div>
+
+  <button id="btn-vault" class="turn-strip" type="button">↺ ARKAYA DÖN: KASA &amp; PARA SAYMA ODASI (S)</button>
+  <span id="build-tag"></span>
+  <div id="fax" class="hidden" role="alert"></div>
+ </div>
+
+  <section id="vault" class="hidden" aria-label="Kasa ve para sayma odası"></section>
+
+  <div id="os" class="hidden" aria-label="ObrukOS">
+    <div id="os-desktop"><nav id="os-icons" aria-label="Masaüstü kısayolları"></nav><div id="os-widget"></div><span id="os-build"></span></div>
+    <div id="os-startmenu" class="hidden"></div>
+    <div id="os-taskbar"></div>
+    <div id="os-toast" class="hidden" role="status"></div>
+  </div>
+
+  <div id="crt-dark" aria-hidden="true"></div>
+  <div id="crt-fx" class="hidden" aria-hidden="true"><i class="crt-scan"></i><i class="crt-flash"></i><i class="crt-line"></i></div>
+  <div id="stamp-cursor" class="hidden" aria-hidden="true"></div>
+  <div id="toast" class="hidden" role="status"></div>
+  <div id="overlay" class="hidden"></div>
+</div>
+
+<script src="js/finance.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/data/dialogues.js"></script>
+<script src="js/content.js"></script>
+<script src="js/dialogueEngine.js"></script>
+<script src="js/osLogic.js"></script>
+<script src="js/vaultRoom.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/windowManager.js"></script>
+<script src="js/obrukOS.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
