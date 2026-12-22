@@ -47,8 +47,9 @@
       });
       s.scenario = customer.scenarioId ? data().scenarios[customer.scenarioId] || null : null;
       const base = s.scenario && s.scenario.initialPatience != null ? s.scenario.initialPatience : customer.initialPatience || 75;
-      s.drainMul = (s.scenario && s.scenario.passivePatienceDrainMultiplier || 1) * (o.drainMul || 1);
-      setPatience(base + (o.patienceBonus || 0));
+      s.drainMul = (s.scenario && s.scenario.passivePatienceDrainMultiplier || 1) * (o.drainMul == null ? 1 : o.drainMul);
+      s.start = F.clamp(Math.round(base * (o.patienceMul || 1) + (o.patienceBonus || 0)), 20, 100);
+      setPatience(s.start);
       if (s.scenario) enter(s.scenario.startNodeId);
       else say(customer.greeting);
       host.emit('choices');
@@ -340,6 +341,13 @@
       if (freeze) s.frozen = true;
     }
     function touch() { s.idle = 0; }
+    /* Ekstra Yudum: sabır, müşterinin geldiği andaki değerine döner (en az +25) */
+    function refresh() {
+      if (!s.active || s.frozen) return false;
+      s.idle = 0;
+      setPatience(Math.max(s.start, s.patience + 25));
+      return true;
+    }
     function tick(dt) {
       if (!s.active || s.frozen) return;
       if (s.follow && (s.followIn -= dt) <= 0) { const text = s.follow; s.follow = null; say(text); }
@@ -360,7 +368,7 @@
       }
     }
 
-    return { state: s, start, stop, choices, choose, tick, touch, say, codeChanged, annoy, hold };
+    return { state: s, start, stop, choices, choose, tick, touch, say, codeChanged, annoy, hold, refresh };
   }
 
   FVD.DialogueEngine = { create, moodOf };

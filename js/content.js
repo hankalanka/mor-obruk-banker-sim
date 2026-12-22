@@ -25,7 +25,7 @@
 
   // ---------------------------------------------------------------- sabitler
   // Tek sürüm sabiti (GDD §1): küçük +0.01, orta-büyük +0.10, büyük sürüm +1.00
-  const GAME_VERSION = 'v0.39';
+  const GAME_VERSION = 'v0.40';
 
   const GAME = {
     title: 'MOR OBRUK BANKASI',
@@ -82,6 +82,9 @@
   };
   const GLASS = { repair: 15000, repairArmored: 3000, label: 'Cam Tamir Kesintisi' };
 
+  // Kredide aylık borç + taksit sınırı; okul döneminde sıkılaşır
+  const DTI_LIMIT = 0.55, SCHOOL_DTI = 0.38;
+
   // ---------------------------------------------------------------- günler
   const ABSURD = {
     KRAVAT: 'Yönetim Kurulu Kararı: Kravat takmayan müşterilerin kredi talepleri kesinlikle REDDEDİLECEKTİR.',
@@ -103,10 +106,10 @@
     'Yatırılan deste 100 yapraktır, arkada saydırılır. Eksik yaprak işlemi geçersiz kılar. Sahteye el konur; müşteri kabul ederse yalnız gerçek kısım yatırılır.',
     'Kasadan 200, 100, 50, 20 ve 10 OBD çıkar. 5 ve 1 OBD çekilemez: önce müşteri bilgilendirilir, sonra en yakın 10’a yuvarlanır.'
   ];
-  const creditItems = (min) => [
+  const creditItems = (min, limit) => [
     'Kredi skoru en az ' + min + ' olmalıdır.',
     'Kara listedekine kredi verilmez, borcu yapılandırılmaz; nakit ve döviz serbesttir. Yapılandırmada skor ve kıyafet aranmaz.',
-    'Beyan edilen gelir ekstreyle uyuşmalıdır; iade edilen maaş, maaş değildir. Aylık borç ve taksit gerçek gelirin %55’ini aşarsa düşük tutar ya da uzun vade teklif edilir.',
+    'Beyan edilen gelir ekstreyle uyuşmalıdır; iade edilen maaş, maaş değildir. Aylık borç ve taksit gerçek gelirin ' + (limit < DTI_LIMIT ? '%38’ini (okul dönemi, proje dosyaları hariç)' : '%55’ini') + ' aşarsa düşük tutar ya da uzun vade teklif edilir.',
     'Batık projeye, bahis alışkanlığına ve elde çizilmiş belgeye kredi verilmez. Anlatım da çizim de ne kadar güzel olursa olsun.',
     'Kredi, yapılandırma ve döviz ObrukOS kodu olmadan damgalanmaz. Ret de kod ister, gerekçesiz hayır diyemezsiniz.'
   ];
@@ -217,6 +220,7 @@
     const morApp = day % 3 === 2;
     const fxCloseAt = day >= 4 && day % 3 === 1 ? FX_CLOSE_AT : null;
     const minScore = day === 1 ? null : day <= 3 ? 500 : Math.min(750, 650 + 25 * Math.floor(e / 2));
+    const season = FVD.Finance.seasonOf(day), dtiLimit = season && season.id === 'BACK_TO_SCHOOL' ? SCHOOL_DTI : DTI_LIMIT;
     let title, intro, messages, expenses;
 
     if (day <= 3) {
@@ -256,7 +260,7 @@
     const absurd = absurdId ? { id: absurdId, text: ABSURD[absurdId] } : null;
     expenses.forEach((x) => { x.absurd = !FIXED_COSTS.includes(x.label); });
     const items = BASE_ITEMS.slice();
-    if (minScore !== null) items.push(...creditItems(minScore));
+    if (minScore !== null) items.push(...creditItems(minScore, dtiLimit));
     if (day >= 3) items.push(FX_ITEM);
     if (day >= 4) items.push(MASAK_ITEM);
     if (day >= 2) items.push(INVEST_ITEM);
@@ -270,8 +274,8 @@
     if (day >= 5) types.push('vergi');
     if (day >= 6) types.push('kasa');
     return {
-      day, title, dateISO, dateText,
-      rules: { day, dateISO, types, minScore, absurd, morApp, fxCloseAt },
+      day, title, dateISO, dateText, season,
+      rules: { day, dateISO, types, minScore, absurd, morApp, fxCloseAt, dtiLimit },
       circular: { title: 'GÜNLÜK GENELGE No: 2026/' + (113 + day), intro, items, absurd: absurd ? absurd.text : null, morApp: morApp ? MOR_APP : null, fxClose: fxCloseAt ? FX_CLOSE : null },
       messages, expenses
     };
@@ -285,11 +289,18 @@
   };
   const round2 = (n) => Math.round(n * 100) / 100;
 
+  // Devalüasyon haftasının her günü kurlara kalıcı %5 ekler
+  function devalued(day) {
+    let k = 1;
+    for (let d = 4; d <= day; d++) if (FVD.Finance.inSeason(d, 'DEVALUATION')) k *= 1.05;
+    return k;
+  }
+
   function getFx(dayIn) {
     const day = normDay(dayIn), out = {};
     Object.keys(FX_BASE).forEach((cur) => {
       const b = FX_BASE[cur];
-      out[cur] = { name: b.name, base: round2(b.base * (1 + b.drift * (day - 1))), vol: b.vol };
+      out[cur] = { name: b.name, base: round2(b.base * (1 + b.drift * (day - 1)) * devalued(day)), vol: b.vol };
     });
     return out;
   }
@@ -339,6 +350,7 @@
     if (day >= 2) {
       guide.push({ title: 'Yatırım talimatı', steps: ['Gişede “Risk Tercihini Sor”: cevap ObrukBorsa’ya düşer. Vadeyi de sorabilirsin.', 'ObrukHaber’e bak: hangi hisseye iyi, hangisine kötü haber var?', 'ObrukBorsa › Portföy Dağıtıcı: paranın tamamını böl. Risk barı profilin sınırını aşmasın.', 'OBR-YAT sertifikasını üret, gişede ONAYLA. Nakit getirdiyse önce UV ve sayım.', 'Müşteri 1-2 gün sonra döner: kârda komisyon alırsın, yanlış riskte şubeyi basar.'] });
     }
+    if (day >= 2) guide.push({ title: 'Kendi paran', steps: ['ObrukBorsa › Şahsi Portföy: kasandaki parayla al, sat. Komisyon her işlemde %0,5.', 'Stop-Loss zararı, Take-Profit kârı otomatik keser. Emirler sabah açılışta ve 12:30’da bakılır.', 'Hisseler bir geceden sonra her sabah temettü öder. ObrukCoin ödemez.', 'Gün 3’te Emlak açılır: ev kademesi ve ofis lüksleri kalıcı avantaj verir. Akşamki gideri ayırmadan harcama.', 'Oyun her sabah kendiliğinden kaydedilir; genelge ekranından üç slota da yazabilirsin.'] });
     if (day >= 3) guide.push({ title: 'Sigorta', steps: ['Sigorta Stüdyosu’nda müşteriye uyan poliçeyi seç, OBR-SIG kodu üret ya da teklife ekle.', 'Gişede öner. Reddederse sabrı düşer, aynı poliçe ikinci kez sunulmaz.', 'ObrukCoin’li portföye Kripto Teselli eklemek seni şube baskınından korur.'] });
     if (day >= 5) guide.push({ title: 'Vergi ve fatura', steps: ['Vergi Portalı’nda abone numarasını sorgula: ad ve ana para tutuyor mu?', 'Barkodu doğrula. KAYITLI ABONE YOK çıkarsa fatura sahtedir: RED ya da GÜVENLİK.', 'Gecikme zammını hesapla: ana para × (1 + gün × 0,04 × enflasyon).', 'Çıkan tutarla OBR-VER üret, ONAYLA. Müşteri fişe zammı yazmayabilir, sen yaz.'] });
     if (day >= 6) guide.push({ title: 'Kiralık kasa', steps: ['Kasa Envanteri’nde müşterinin gözünü seç.', 'Anahtar kartındaki KEY numarası kayıtla aynı mı? Tek rakam bile fark eder.', 'Kira borcu ya da mühür varsa RED.', 'X-RAY TARA: beyan formunda olmayan eşya varsa ⚑ işaretle, GÜVENLİK.', 'Temizse OBR-KAS üret, ONAYLA.'] });
@@ -567,8 +579,16 @@
     notes: [['info', 'Arsa kaparosu ödendi. Dekont fotokopisini verandaya asacakmış; veranda bekleniyor.', null], ['info', 'Şubeye domates getirdi. Demirbaşa kaydedildi, öğlen düşüldü.', null]],
     onay: ['Sağ ol kardeşim! Domatesi buzdolabına koyma, küser.'], red: ['Taksitimi mi almıyorsun? Tamam, sakinim. Domates yine de sende kalsın.'], guvenlik: ['Domates yüzünden mi? Kardeşim organik o!']
   };
-  // Dönüş ziyaretleri: story alanı bugüne eşitse karakter bu haliyle gelir.
-  const RETURNS = { swaggy: { key: 'swaggyReturnDay', profile: SWAGGY_RETURN }, burak: { key: 'burakReturnDay', profile: BURAK_RETURN } };
+  // Memurun müstakil evini duyunca: para yatırma bahane.
+  const BURAK_ENVY = {
+    ...BURAK_RETURN, scenario: 'burak_envy', deposit: [[100, 100], [50, 1], [50, 1]], remark: 'Adres kutusuna memurun yeni adresini yazdı, sonra sildi.',
+    notes: [['info', 'Tapu dairesinde görülmüş. “Sadece bakıyordum” demiş.', null], ['info', 'Memurun yeni evinin önünden dört kez geçti. Çiti beğenmedi.', null]],
+    onay: ['Hayırlı olsun kardeşim! Vallahi hayırlı olsun! Sakinim!'], red: ['Ev aldın diye taksitimi de mi almıyorsun?! Sakinim... Değilim!'], guvenlik: ['Kendi bahçesinden sonra şubeden de kovuyor beni!']
+  };
+  // Dönüş ziyaretleri: story alanı bugüne eşitse karakter bu haliyle gelir. late: gecikse de gelir.
+  const RETURNS = [
+    { id: 'swaggy', key: 'swaggyReturnDay', profile: SWAGGY_RETURN }, { id: 'burak', key: 'burakEnvyDay', profile: BURAK_ENVY, late: true }, { id: 'burak', key: 'burakReturnDay', profile: BURAK_RETURN }
+  ];
 
   // Kasa odasındayken arkadan duyulanlar (VAULT_AND_HUD_SPEC §5). Paylaşılan: genel.
   const VAULT_LINES = {
@@ -618,6 +638,10 @@
     burak_return: () => ({
       title: 'EV HEDİYESİ',
       onay: plain({ yonetim: 3 }), red: plain({ yonetim: -3 }), guvenlik: plain({ yonetim: -3 })
+    }),
+    burak_envy: () => ({
+      title: 'ÇİT KISKANÇLIĞI',
+      onay: plain({ yonetim: 3 }, { cash: 50000, cashLabel: 'Çit danışmanlığı' }), red: plain({ yonetim: -3 }), guvenlik: plain({ yonetim: -3 })
     })
   };
 
@@ -722,7 +746,7 @@
   function createGenerator(dayIn, rng = Math.random, world = {}) {
     const day = normDay(dayIn), CP = FVD.CustomerPool;
     const pool = world.pool || CP.create(rng), safe = world.safe || FVD.BankOps.createSafe(rng);
-    const defaults = getDay(day).rules;
+    const defaults = getDay(day).rules, season = (id) => FVD.Finance.inSeason(day, id);
     const F = FVD.Finance;
     const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
     const real = (a, b) => a + rng() * (b - a);
@@ -773,7 +797,7 @@
     const INVEST = { type: 'yatirim', fault: null };
     const anyBasic = () => pick(['cekme', 'yatirma']);
     if (day === 1) {
-      plan.push({ type: 'cekme', fault: null }, ...shuffle([
+      plan.push(world.tutorial ? { type: 'cekme', fault: null, tutorial: true } : { type: 'cekme', fault: null }, ...shuffle([
         { type: anyBasic(), fault: 'SURE' }, { type: anyBasic(), fault: 'IMZA' },
         { type: 'cekme', fault: 'BAKIYE' }, { type: 'yatirma', fault: 'SAHTE_PARA' },
         { type: 'cekme', fault: null }, { type: 'yatirma', fault: null }
@@ -800,6 +824,8 @@
         if (chance(p)) plan[free(1, 11)] = { special };
       });
       if (chance(0.6)) plan[free(4, 12)] = { type: 'yatirma', fault: 'MASAK' };
+      const rush = season('TAX_MONTH') ? () => randomNew('vergi') : season('HOLIDAY_RUSH') ? () => ({ type: anyBasic(), fault: chance(0.4) ? pick(['SURE', 'IMZA']) : null }) : season('BACK_TO_SCHOOL') ? () => ({ type: 'kredi', fault: chance(0.55) ? pick(['DTI', 'SAHTE_GELIR', 'KARA_LISTE', 'SURE']) : null }) : null;
+      for (let i = 0; rush && i < 3; i++) plan[free(3, 13)] = rush();      // mevsimin müşterisi
     }
 
     function newTc() {
@@ -883,7 +909,7 @@
     }
     // Çekme: 10'un katı ve kasada en çok 10 parçayla toplanabilir.
     function cashAmount() {
-      const step = pick([10, 50, 100, 100, 1000]), top = chance(0.65) ? 50000 : CASH_MAX;
+      const step = pick([10, 50, 100, 100, 1000]), top = chance(season('HOLIDAY_RUSH') ? 0.3 : 0.65) ? 50000 : CASH_MAX;
       let amount;
       do amount = int(CASH_MIN / step, top / step) * step; while (piecesOf(amount) > MAX_PIECES);
       return amount;
@@ -974,7 +1000,7 @@
     }
 
     function creditProfile(spec, min) {
-      const { fault } = spec, p = newProfile();
+      const fault = spec.fault === 'PD' && season('BACK_TO_SCHOOL') ? 'DTI' : spec.fault, p = newProfile();
       let term = pick([12, 18, 24, 36]), target = real(0.2, 0.46);
       p.score = day >= 2 && chance(0.12) ? min : int(min + 5, 960);
       if (spec.gold) {
@@ -1008,6 +1034,7 @@
         p.checks = [{ daysAgo: int(500, 900), text: 'Karşılıksız çek · ' + formatTL(int(16, 72) * 500) + ' (sonradan ödendi)', bad: true }];
         target = real(0.2, 0.32);
       }
+      if (season('BACK_TO_SCHOOL') && fault !== 'DTI') target *= 0.68;          // temiz dosya sıkı sınırın altında kalır
       if (fault !== 'SAHTE_GELIR' && !spec.gold && chance(0.25)) p.declared = p.income + roundTo(p.income * real(0.02, 0.08), 100);
       if (p.blacklist) p.checks = [{ daysAgo: int(60, 400), text: 'İcra takibi · ' + int(2, 9) + '. İcra Dairesi, açık', bad: true }];
       return { p, term, amount: sizeLoan(p.income, p.debt, target, term) };
@@ -1082,7 +1109,7 @@
       const { type, fault } = spec;
       const min = rules.minScore == null ? 500 : rules.minScore;
       const violate = type === 'kredi' && !!rules.absurd && fault === rules.absurd.id;
-      const cast = castFor(type, rules, violate);
+      const cast = spec.tutorial ? pool.draw((x) => x.personality === 'SWEET' && !x.short) : castFor(type, rules, violate);
       // Torbada kurala uyan yüz kalmadı: bu müşteri kredi değil nakit işine gelmiştir
       if (!cast) return makeNormal(type === 'kredi' ? { type: pick(['cekme', 'yatirma']), fault: null } : { type: 'cekme', fault: null }, rules, ctx);
       const c = newPerson(ctx.minute, cast, type, rules, violate), voice = c.voice;
@@ -1119,10 +1146,10 @@
       } else {
         p = newProfile();
         const cat = spec.coin ? 'NADIR_5_VE_1_OBD' : type === 'cekme' ? 'NAKIT_CEKME' : 'NAKIT_YATIRMA';
-        const said = spec.coin ? pool.pick(cat, voice) : signed(cat), told = !spec.coin && said.no ? CP.CASH_FIX[cat][said.no] || CP.amountIn(said.text) : null;
+        const said = spec.tutorial ? { no: 0, text: 'Hesabımdan 20.000 OBD çekecektim. Acelem yok, siz de yeniymişsiniz; beraber öğreniriz.' } : spec.coin ? pool.pick(cat, voice) : signed(cat), told = !spec.coin && said.no ? CP.CASH_FIX[cat][said.no] || CP.amountIn(said.text) : null;
         greeting = said.text;
         if (type === 'cekme') {
-          docs.amount = told || cashAmount();       // replik tutar söylüyorsa fişte de o yazar
+          docs.amount = spec.tutorial ? 20000 : told || cashAmount();       // replik tutar söylüyorsa fişte de o yazar
           if (spec.coin) { // sonu 1-9: bankadan çekilemez, 5'te aşağı yuvarlanır
             const last = pick([5, 5, 5, 1, 2, 3, 4, 6, 7, 8, 9]);
             while (docs.amount <= CASH_MIN || docs.amount >= CASH_MAX) docs.amount = cashAmount();
@@ -1161,7 +1188,8 @@
         c.business = null;
       }
 
-      if (day === 1 && index === 0) c.hint = HINT_FIRST;
+      if (spec.tutorial) Object.assign(c, { tutorial: true, initialPatience: 100, greeting: 'Kolay gelsin memur bey, ilk gününüzmüş. Ben sıramı da sabrımı da yanımda getirdim.' });
+      else if (day === 1 && index === 0) c.hint = HINT_FIRST;
       else if (day === 1 && type === 'yatirma' && !seen.deposit) c.hint = HINT_DEPOSIT;
       else if (day === 2 && type === 'kredi' && !seen.credit) c.hint = HINT_CREDIT;
       else if (day === 2 && c.slip.qr !== undefined && !seen.qr) c.hint = HINT_QR;
@@ -1342,7 +1370,7 @@
     // Özel karakter: hatalar veriye yazılır, yedek sonuçlar evaluate'ten geri okunur.
     function makeSpecial(id, rules, ctx) {
       const story = ctx.story, back = returning(id, story);
-      const p = back ? RETURNS[id].profile : SPECIALS[id];
+      const p = back ? back.profile : SPECIALS[id];
       const visits = (story && story.met && story.met[id]) || 0;
       const say = (list) => list[visits % list.length];
       const c = blank('ozel', ctx.minute);
@@ -1377,8 +1405,8 @@
       return c;
     }
 
-    const returning = (id, story) => !!(RETURNS[id] && story && story[RETURNS[id].key] === day);
-    const dueReturn = (story) => Object.keys(RETURNS).find((id) => returning(id, story) && !met.has(id)) || null;
+    const returning = (id, story) => (story && RETURNS.find((r) => r.id === id && story[r.key] && (story[r.key] === day || (r.late && story[r.key] < day)))) || null;
+    const dueReturn = (story) => { const r = RETURNS.find((x) => returning(x.id, story) && !met.has(x.id)); return r ? r.id : null; };
 
     // Gün 4+: önce sözünü tutup dönenler (Alpcan, Burak), sonra geri çevrilen YGC, sonra oyuncunun hiç görmedikleri, sonra Mor-App gününün doğal misafiri.
     function pickSpecial(rules, story) {
@@ -1407,14 +1435,15 @@
     function randomNew(type) { return { type, fault: chance(type === 'yatirim' ? 0.3 : 0.55) ? pick(NEW_FAULTS[type]) : null }; }
     function randomSpec(rules, minute) {
       let roll = rng();
-      for (const [type, from, share] of SHARE) {
+      for (const [type, from, base] of SHARE) {
         if (day < from) continue;
+        const share = base * (type === 'vergi' && season('TAX_MONTH') ? 2 : type === 'yatirim' && world.vip ? 1.2 : 1);
         if (roll < share) { if (type !== 'yatirim' || pool.away().length < FVD.CAST_CATALOG.length / 3) return randomNew(type); break; }
         roll -= share;
       }
       const shut = rules.fxCloseAt && minute >= rules.fxCloseAt;
-      if (day >= 3 && chance(shut ? 0.12 : FX_SHARE)) return randomFx(rules, minute);
-      const type = pick(rules.types.includes('kredi') ? ['cekme', 'yatirma', 'kredi', 'kredi'] : ['cekme', 'yatirma']);
+      if (day >= 3 && chance(shut ? 0.12 : season('DEVALUATION') ? 0.45 : FX_SHARE)) return randomFx(rules, minute);
+      const type = pick(!rules.types.includes('kredi') ? ['cekme', 'yatirma'] : ['cekme', 'yatirma', 'kredi', 'kredi'].concat(season('HOLIDAY_RUSH') ? ['cekme', 'yatirma'] : season('BACK_TO_SCHOOL') ? ['kredi', 'kredi'] : []));
       if (type === 'kredi' && chance(0.5) && (roiQueue[true].length || roiQueue[false].length)) return roiSpec();
       let faultRate = day <= 3 ? 0.5 : Math.min(0.7, 0.52 + 0.03 * (day - 4));
       if (rules.morApp && type === 'cekme') { // toplam hata oranı aynı kalır
@@ -1522,7 +1551,9 @@
   }
 
   // ---------------------------------------------------------------- değerlendirme
-  const DTI_LIMIT = 0.55, PD_LIMIT = 0.55, INCOME_TOLERANCE = 1.15;
+  /* Proje dosyaları ve özel karakterler okul dönemi sınırından muaftır: koşulları önceden pazarlık edilmiştir */
+  const dtiLimit = (customer, rules) => (customer.scenarioId ? DTI_LIMIT : rules.dtiLimit || DTI_LIMIT);
+  const PD_LIMIT = 0.55, INCOME_TOLERANCE = 1.15;
   const sameSig = (a, b) => a.text === b.text && a.seed === b.seed && a.style === b.style;
   const pct = (x) => (x > 9.99 ? '%999’dan fazla' : '%' + Math.round(x * 100));
   function reasonOf(code, type) {
@@ -1617,7 +1648,8 @@
         add('BATIK_ROI', r ? 'Batık proje: ' + r.evidence[0].label + '.' : 'Batık proje: “' + slip.purpose + '”. Amacı okumak yetiyordu.');
       }
       const t = truthOf(customer, rules.day);
-      if (t.dti > DTI_LIMIT) add('DTI', 'Gerçek gelir ' + formatTL(file.trueIncome) + ', aylık borç ve taksit ' + formatTL(file.debt + t.monthly) + ': DTI ' + pct(t.dti) + ' (sınır %55).', true);
+      const limit = dtiLimit(customer, rules);
+      if (t.dti > limit) add('DTI', 'Gerçek gelir ' + formatTL(file.trueIncome) + ', aylık borç ve taksit ' + formatTL(file.debt + t.monthly) + ': DTI ' + pct(t.dti) + ' (sınır ' + pct(limit) + ').', true);
       if (!faults.length && t.pd > PD_LIMIT) {
         add('PD', 'Temerrüt olasılığı ' + pct(t.pd) + ' (sınır %55)' + (file.pattern === 'RISK_GAMBLING_CRYPTO' ? '; ekstrede ' + file.ledger.filter((r) => r.id.startsWith('kumar')).length + ' kez bahis ve kaldıraç çıkışı vardı.' : '.'));
       }
@@ -1758,5 +1790,5 @@
   }
 
   FVD.GAME_VERSION = GAME_VERSION;
-  FVD.Content = { isoToText, GAME, GAME_VERSION, ECON, UPGRADES, FACTIONS, PERK_LEVELS, PERKS, FACTION_RULES, GLASS, VAULT_LINES, getDay, getRates, getFx, fxRate, getGuide, createGenerator, evaluate, lookup, citation, ending, formatTL };
+  FVD.Content = { isoToText, GAME, GAME_VERSION, ECON, UPGRADES, FACTIONS, PERK_LEVELS, PERKS, FACTION_RULES, GLASS, VAULT_LINES, getDay, getRates, getFx, fxRate, getGuide, createGenerator, dtiLimit, evaluate, lookup, citation, ending, formatTL };
 })();

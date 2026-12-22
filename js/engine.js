@@ -23,6 +23,7 @@
     swaggyFakir: { every: [6, 8], sfx: 'tap', anger: 3 }, burak: { every: [6, 8], sfx: 'shout', anger: 2 }, genel: { every: [11, 15], sfx: 'tap', anger: 1 }
   };
   const GOBLIN_AFTER = 2.5;
+  const MIDDAY = 750;                        // 12:30: fiyatlar oynar, otomatik emirler bakılır
   const LATE_FAULTS = ['SAHTE_GELIR', 'BATIK_ROI', 'PD', 'DTI'];   // zararı mesai sonunda anlaşılır
 
   function create(options) {
@@ -42,24 +43,29 @@
       today: null, report: null, lastCitation: null, history: [], endType: null,
       factions: { jaharia: 0, ygc: 0, yonetim: 0 }, reputation: [],
       perks: {}, perkUsed: {}, cracks: 0, punches: 0, shield: false, messy: false, cancelled: {},
+      life: 0, decor: {}, yp: 0, press: [], told: [], paper: null, night: [], midday: false, seasonId: null,
       auditRisk: 0, bankProfit: 0, wrongReasons: 0, outageLeft: 0,
       story: {
         met: { jahrein: 0, burhi: 0, swaggy: 0, swaggyFakir: 0, alper: 0, burak: 0 }, ygcRefused: false, burakReturnDay: null,
-        swaggyReturnDay: null, moraleDay: null, scandalDay: null, pressDay: null
+        swaggyReturnDay: null, burakEnvyDay: null, moraleDay: null, scandalDay: null, pressDay: null
       },
       stats: { served: 0, correct: 0, mistakes: 0, bribes: 0, robbersCaught: 0, fakesCaught: 0, totalEarned: 0, totalSpent: 0, offers: 0, upsells: 0, walkouts: 0 }
     };
     // Koşu boyunca yaşayan dünya: yüz ve diyalog torbaları, kiralık kasalar, borsa, kariyer
     const world = { pool: FVD.CustomerPool.create(rng), safe: FVD.BankOps.createSafe(rng) };
     const macro = d => (d > 1 ? content.getFx(d).MAG.base / content.getFx(d - 1).MAG.base - 1 : 0);
-    const market = FVD.Market.create({ rng, inflation: F.inflation, macro });
+    const market = FVD.Market.create({ rng, inflation: F.inflation, macro, season: d => { const s = F.seasonOf(d); return s && s.id; } });
+    const personal = FVD.Portfolio.create({
+      market, rng, day: () => state.day, cash: () => state.cash, feeRate: () => FVD.Portfolio.FEE, dividendMul: () => 1,
+      move(key, amount) { state.cash += amount; state.today[key] += Math.abs(amount); }
+    });
     const career = FVD.Career.create(options.store, (type, data) => emit(type, data));
     let returns = [];
     const counted = { correct: 0, fakesCaught: 0, robbersCaught: 0 };
     let generator = null, pending = [], postponed = [], arrivalRules = null, arrivalFx = null;
     let closeTimer = 0, closing = null, bribeAmount = 0, warned = false;
     let nextDayExpenses = [], todayExtras = [], forceArmed = null, stalled = false, decided = false, slapped = false, streak = 0, spoken = null, talkCash = 0, seri = 0;
-    let cueIn = 0, cueCount = 0, cashArmed = false, goblinSeen = false, vaultWorked = false, miscount = false;
+    let cueIn = 0, cueCount = 0, cashArmed = false, goblinSeen = false, vaultWorked = false, miscount = false, stamped = null;
 
     const os = FVD.OSLogic.create({
       rng, base: ECON.complexBonus,
@@ -67,7 +73,8 @@
         if (type === 'osCode' && data) { forceArmed = null; dlg.codeChanged(data); }
         emit(type, data);
       },
-      customer: () => state.customer, rules: () => state.rules, day: () => state.day, fxRate: cur => fxRate(cur)
+      customer: () => state.customer, rules: () => state.rules, day: () => state.day, fxRate: cur => fxRate(cur),
+      offerBonus: () => ({ upsell: state.life >= 3 ? 0.15 : 0, counter: 0 })
     });
     const vault = FVD.Vault.create({ rng, emit: vaultEvent, pro: () => !!state.upgrades.proSayac, quick: () => !!state.upgrades.hizliSayac, customer: () => state.customer });
     const dlg = FVD.DialogueEngine.create({
@@ -172,7 +179,9 @@
       content.PERKS.filter(k => k.faction === faction && !state.perks[k.id] && value >= content.PERK_LEVELS[k.level - 1])
         .forEach(k => { state.perks[k.id] = true; emit('perkOpen', k); });
     }
-    const applyPoints = (points, why) => Object.keys(points || {}).forEach(k => addPoints(k === 'management' ? 'yonetim' : k, points[k], why));
+    const fame = v => (v > 0 && state.life >= 5 ? v * 2 : v);          // adası olana itibar iki kat gelir
+    const applyPoints = (points, why) => Object.keys(points || {}).forEach(k => addPoints(k === 'management' ? 'yonetim' : k, fame(points[k]), why));
+    const press = id => { if (!state.press.includes(id)) state.press.push(id); };
     function perkCooldown(id) {
       const perk = content.PERKS.find(k => k.id === id);
       if (!perk || !perk.active || !(id in state.perkUsed)) return 0;
@@ -207,19 +216,24 @@
     const glassProof = () => !!state.perks.protokol;
     const scatterFactor = () => (state.upgrades.klips ? 0.25 : 1) * (state.perks.refleks ? 0.4 : 1);
     // GDD 8.1: yaşam giderleri sonsuz modda enflasyon çarpanıyla büyür
+    const LIFE = FVD.LifeMarket;
+    const absurdCut = day => (state.life >= 5 ? 0 : (state.life >= 4 ? 0.5 : 1) * (state.perks.tepki ? 0.5 : 1) * (F.inSeason(day, 'TAX_MONTH') ? 1.15 : 1));
     const dayExpenses = info => info.expenses.map(e => {
-      const amount = Math.round(e.amount * F.inflation(info.day));
-      return { label: e.label, amount: e.absurd && state.perks.tepki ? Math.ceil(amount / 2) : amount };
-    });
+      const inflation = F.inflation(info.day), home = LIFE.TIERS[state.life];
+      if (e.label === 'Kira' && home.upkeep) return { label: 'Ev bakımı: ' + home.name, amount: Math.round(home.upkeep * inflation) };
+      return { label: e.label, amount: Math.ceil(e.amount * inflation * (e.absurd ? absurdCut(info.day) : 1)) };
+    }).filter(e => e.amount > 0);
     function tantrum(type) {
       const leaving = decided;
       if (type === 'cam') {
         state.punches += 1;
         const blocked = glassProof() || (!!state.upgrades.zirhliCam && state.punches === 1);
+        press('EVENT_GLASS_CRACK');
         if (!blocked) state.cracks = Math.min(MAX_CRACKS, state.cracks + 1);
         emit('tantrum', { type, blocked, cracks: state.cracks, leaving });
       } else {
         slapped = true;
+        press('EVENT_SLIPPER_SLAP');
         if (leaving) state.messy = true;
         emit('tantrum', { type, blocked: false, factor: scatterFactor(), leaving });
       }
@@ -288,6 +302,7 @@
       state.dayInfo = content.getDay(day);
       state.rules = Object.assign({}, state.dayInfo.rules);
       state.minute = OPEN;
+      state.midday = false;
       state.pausedByOS = state.inVault = false;
       state.queueNo = 0;
       dlg.stop();
@@ -308,15 +323,107 @@
       nextDayExpenses = [];
       state.today = {
         served: 0, correct: 0, mistakes: 0, bonus: 0, security: 0, bribe: 0, special: 0, specialLabel: '',
-        invest: 0, policy: 0, claims: 0, fines: 0, gifts: 0, tea: 0, warned: false, badLoans: 0, losses: 0, startCash: state.cash, pendingBad: []
+        invest: 0, policy: 0, claims: 0, fines: 0, gifts: 0, tea: 0, bought: 0, sold: 0, dividend: 0, estate: 0, sip: false, warned: false, badLoans: 0, losses: 0, startCash: state.cash, pendingBad: []
       };
+      morning(day);
+      world.vip = !!state.decor.neon;
       generator = content.createGenerator(day, rng, world);
       postponed = postponed.filter(m => (m.effect.minScore || 0) > (state.rules.minScore || 0) || m.effect.fxSpike);
       pending = state.dayInfo.messages.concat(postponed).sort((a, b) => a.minute - b.minute);
       postponed = [];
       state.phase = 'brief';
-      emit('day', { day, info: state.dayInfo });
+      emit('day', { day, info: state.dayInfo, restored: false });
     }
+    /* Gece olanlar: kapanış, temettü, otomatik emirler, gazete. Özet state.night'ta, sabah genelgesinin üstünde okunur */
+    function morning(day) {
+      const M = FVD.Market, tick = id => M.byId(id).ticker;
+      state.night = [];
+      if (day > 1 && market.state.last.CRYPTO_OBC <= -0.45) press('EVENT_CRYPTO_CRASH');
+      const paid = personal.payDividends();
+      if (paid.length) state.night.push({ kind: 'ok', text: 'Temettü: ' + paid.map(p => tick(p.id) + ' +' + content.formatTL(p.amount)).join(', ') });
+      runOrders('sabah').forEach(o => state.night.push({ kind: o.why === 'STOP' ? 'danger' : 'ok', text: orderText(o) }));
+      if (state.life >= 2) applyPoints({ yonetim: 10 }, 'Güvenlikli site prestiji');
+      if (state.life >= 4 && day % 2 === 0) { state.yp += 1; state.night.push({ kind: 'ok', text: LIFE.TIERS[state.life].name + ': +1 Yükseltme Puanı' }); }
+      const season = F.seasonOf(day), id = season && season.id;
+      const turned = id !== state.seasonId;
+      state.seasonId = id;
+      if (turned && season) emit('SEASON_CHANGED', season);
+      state.paper = day > 1 ? Object.assign(FVD.Newspaper.compose(state.press, state.told, rng), { season: turned ? id : null }) : null;
+      state.press = [];
+    }
+    const orderText = o => o.code + ': ' + (o.why === 'STOP' ? 'Stop-Loss' : 'Take-Profit') + ' çalıştı, ' + FVD.Market.byId(o.id).ticker + ' %' + Math.round(Math.abs(o.change) * 100) + (o.change < 0 ? ' düşüşte' : ' yükselişte') + ' satıldı. Kasaya ' + content.formatTL(o.amount - o.fee) + '.';
+    function runOrders(when) {
+      const filled = personal.evalAutoOrders();
+      filled.forEach(o => emit('PERSONAL_ORDER_FILLED', Object.assign({ when, text: orderText(o) }, o)));
+      return filled;
+    }
+
+    /* ---------- kayıt: her zaman sabahın görüntüsü ---------- */
+    function snapshot() {
+      if (state.phase !== 'brief') return null;
+      const s = Object.assign({}, state, { dayInfo: null, customer: null });
+      return JSON.parse(JSON.stringify({ state: s, day: state.day, cash: state.cash, version: content.GAME_VERSION, streak, seri, pending, todayExtras, pool: world.pool.dump(), boxes: world.safe.boxes, market: market.dump(), personal: personal.dump() }));
+    }
+    function restore(data) {
+      const d = JSON.parse(JSON.stringify(data));
+      Object.keys(d.state).forEach(k => {                  // eski kayıtta olmayan alanlar varsayılanıyla kalır
+        const now = state[k], old = d.state[k], plain = v => v && typeof v === 'object' && !Array.isArray(v);
+        state[k] = plain(now) && plain(old) ? Object.assign(now, old) : old;
+      });
+      state.dayInfo = content.getDay(state.day);
+      state.customer = null;
+      state.phase = 'brief';
+      ({ streak, seri, pending, todayExtras } = d);
+      nextDayExpenses = [];
+      world.pool.load(d.pool);
+      world.safe.boxes.splice(0, 16, ...d.boxes);
+      market.load(d.market);
+      personal.load(d.personal);
+      Object.keys(counted).forEach(k => { counted[k] = state.stats[k]; });
+      returns = market.due();
+      world.vip = !!state.decor.neon;
+      world.tutorial = false;
+      generator = content.createGenerator(state.day, rng, world);
+      os.reset();
+      os.state.serverOutage503 = false;
+      vault.startDay();
+      emit('day', { day: state.day, info: state.dayInfo, restored: true });
+    }
+
+    /* ---------- emlak ve ofis ---------- */
+    const trading = () => state.phase === 'shift' || state.phase === 'closing';
+    function buyLife() {
+      const next = LIFE.TIERS[state.life + 1];
+      if (!trading() || state.day < 3 || !next || state.cash < next.price) return false;
+      pay('estate', next.price);
+      state.life += 1;
+      if (next.id === 'mustakil') { state.story.burakEnvyDay = state.day + 1; press('EVENT_BOUGHT_DETACHED_HOUSE'); }
+      if (next.id === 'ada') career.add('islands', 1, state.day);
+      emit('LIFE_TIER_UPGRADED', next);
+      emit('hud');
+      return true;
+    }
+    function buyLuxury(id) {
+      const item = LIFE.LUXURIES.find(l => l.id === id);
+      if (!trading() || state.day < 3 || !item || state.decor[id] || state.cash < item.price) return false;
+      pay('estate', item.price);
+      state.decor[id] = true;
+      emit('luxury', item);
+      emit('hud');
+      return true;
+    }
+    const canSip = () => !!state.decor.kahveMakinesi && trading() && !!state.customer && !state.customer.robberyNote && !state.today.sip && !decided;
+    function sip() {
+      if (!canSip() || !dlg.refresh()) return false;
+      state.today.sip = true;
+      emit('sip');
+      return true;
+    }
+    const trade = {
+      buy: (id, amount) => { const r = trading() && state.day >= 2 ? personal.buy(id, amount) : { ok: false, reason: 'Borsa mesai saatinde açık.' }; if (r.ok) emit('hud'); return r; },
+      sell: (id, ratio) => { const r = trading() ? personal.sell(id, ratio) : { ok: false, reason: 'Borsa mesai saatinde açık.' }; if (r.ok) emit('hud'); return r; },
+      orders: (id, stop, take) => personal.setOrders(id, stop, take)
+    };
     function beginShift() {
       if (state.phase !== 'brief') return false;
       state.phase = 'shift';
@@ -352,9 +459,14 @@
       if (state.inVault) { vaultTick(dt); dt *= VAULT_SPEED; }
       if (state.phase === 'shift' || state.phase === 'closing') dlg.tick(dt);
       if (state.phase === 'shift') {
-        const speed = (CLOSE - OPEN) / (DAY_SECONDS * (state.upgrades.espresso ? ESPRESSO : 1));
+        const slow = (state.upgrades.espresso ? ESPRESSO : 1) * (state.decor.kahveMakinesi ? 1.1 : 1) * (state.life >= 1 && state.minute < MIDDAY ? 1.08 : 1);
+        const speed = (CLOSE - OPEN) / (DAY_SECONDS * slow);
         state.minute = Math.min(CLOSE, state.minute + dt * speed);
         deliverMessages();
+        if (!state.midday && state.minute >= MIDDAY) {
+          state.midday = true;
+          if (state.day >= 2) { market.midday(); emit('marketTick'); runOrders('12:30'); }
+        }
         const crisis = pending.find(isCrisis);
         if (state.perks.vip && !warned && crisis && crisis.minute - state.minute <= WARNING_SECONDS * speed) {
           warned = true;
@@ -441,7 +553,7 @@
       emit('vaultCue', { id, name: state.customer.name, sfx: cue.sfx, text: lines[cueCount % lines.length] });
       cueCount += 1;
       nextCue();
-      if (cue.anger) dlg.annoy(cue.anger);
+      if (cue.anger && !state.customer.tutorial) dlg.annoy(cue.anger);
     }
     /* Müşteriye elden verilecek tutar (yoksa 0) */
     const cashDue = () => (state.customer && state.customer.slip && state.customer.slip.cashOut) || 0;
@@ -564,6 +676,7 @@
       if (customer.special) state.story.met[customer.special] += 1;
       if (customer.special === 'swaggyFakir') state.story.ygcRefused = false;
       if (customer.scenarioId === 'burak_return') state.story.burakReturnDay = null;
+      if (customer.scenarioId === 'burak_envy') state.story.burakEnvyDay = null;
       if (customer.scenarioId === 'swaggy_return') state.story.swaggyReturnDay = null;
       if (state.outageLeft > 0) state.outageLeft -= 1;
       else os.state.serverOutage503 = false;
@@ -575,8 +688,9 @@
       state.messy = false;
       emit('customer', { customer, messy, factor: scatterFactor() });
       dlg.start(customer, {
-        patienceBonus: state.story.moraleDay === state.day ? 15 : 0,
-        drainMul: state.story.scandalDay === state.day ? 1.2 : 1
+        patienceBonus: (state.story.moraleDay === state.day ? 15 : 0) + (state.life >= 2 ? 10 : 0),
+        patienceMul: F.inSeason(state.day, 'HOLIDAY_RUSH') ? 0.85 : 1,
+        drainMul: customer.tutorial ? 0 : state.story.scandalDay === state.day ? 1.2 : 1
       });
       return customer;
     }
@@ -635,7 +749,8 @@
     }
     function reward(key, amount) {
       if (miscount) return 0;                      // para yanlış sayıldıysa işlem doğru sayılmaz
-      const value = Math.round(amount * (state.story.pressDay === state.day ? 1.1 : 1));
+      const boost = key === 'bonus' ? (F.inSeason(state.day, 'HOLIDAY_RUSH') ? 1.25 : 1) * (state.decor.altinDamga && stamped === 'onay' ? 1.15 : 1) : 1;
+      const value = Math.round(amount * (state.story.pressDay === state.day ? 1.1 : 1) * boost);
       state.stats.correct += 1;
       state.today.correct += 1;
       streak += 1;
@@ -714,6 +829,7 @@
       const special = customer.event ? customer.event.outcomes[decision] : null;
 
       decided = true;
+      stamped = decision;
       miscount = decision === 'onay' && !!cashDue() && vault.trayTotal() !== cashDue();
       const act = { customer, decision, override, accepted, verdict, faults, faked, code, special, bribed, late: earlier.accept.includes(decision) };
       const result = { customer, decision, ok: true, earned: 0, extra: 0, outcome: 'dogru', tantrum: null };
@@ -774,6 +890,7 @@
           career.add('points', Math.round(r.pct * 100), state.day);
         }
         if (r.pct >= 0.5) career.add('moonshots', 1, state.day);
+        if (r.pct >= 0.2 || r.profit >= 20000) press('EVENT_HIGH_INVESTMENT_PROFIT');
       }
       emit('settled', { customer: c, portfolio: p });
     }
@@ -788,6 +905,7 @@
       const gone = result.customer;
       if (gone.portfolio) settleReturn(result, after);
       if (GOSSIP[gone.special] && result.decision !== 'onay' && state.day >= 2) market.publish(GOSSIP[gone.special], Math.min(CLOSE, state.minute));
+      if (gone.special === 'alper' && result.decision !== 'onay') press('EVENT_CAGLAR_DELAY');
       if (slapped) state.messy = true;            // terlik indiyse sonraki belgeler de dağınık iner
       vault.clear();
       state.customer = null;
@@ -811,6 +929,7 @@
     function resolveRobbery(a, result, after) {
       if (a.decision === 'guvenlik') {
         state.stats.robbersCaught += 1;
+        press('EVENT_ROBBER_CAUGHT');
         result.earned = reward('security', (ECON.securityReward + (stalled ? STALL_BONUS : 0)) * (state.perks.refleks ? 2 : 1));
         result.outcome = 'yakalandi';
       } else if (a.decision === 'red') result.outcome = 'kacti';
@@ -882,7 +1001,9 @@
       if (c.invest) openPortfolio(c, a.code);
       if (c.bill) career.add('taxes', c.bill.total, state.day);
       if (!isComplex(c)) {
-        result.earned = reward('bonus', ECON.bonus + (a.special && a.special.cash || 0));
+        const gift = a.special && a.special.cash || 0;
+        if (gift >= 50000) { state.today.specialLabel = a.special.cashLabel; earn('special', gift); result.extra = gift; }
+        result.earned = reward('bonus', ECON.bonus + (gift >= 50000 ? 0 : gift));
         return;
       }
       if (!a.code) { result.earned = reward('bonus', ECON.complexBonus); return; }      // 503: kodsuz damga serbest
@@ -890,7 +1011,7 @@
 
       const t = truth(p);
       const late = a.faults.filter(f => f.code === 'SAHTE_GELIR' || f.code === 'BATIK_ROI');
-      if (!late.length && t.dti > 0.55) late.push({ code: 'DTI', reasonId: 'DTI', text: 'Gerçek gelirle DTI %' + Math.round(t.dti * 100) + '; taksit ' + content.formatTL(t.monthly) + '.' });
+      if (!late.length && t.dti > content.dtiLimit(c, state.rules)) late.push({ code: 'DTI', reasonId: 'DTI', text: 'Gerçek gelirle DTI %' + Math.round(t.dti * 100) + '; taksit ' + content.formatTL(t.monthly) + '.' });
       if (!late.length && t.pd > 0.55) late.push({ code: 'PD', reasonId: 'BATIK_PROJE', text: 'Temerrüt olasılığı %' + Math.round(t.pd * 100) + ' idi.' });
       let bonus = a.code.type === 'APPROVE' ? ECON.complexBonus : p.estimatedBonus;
       const spec = roiSpec(c);
@@ -1005,13 +1126,15 @@
     /* ---------- bilanço ---------- */
     function ledger() {
       const t = state.today;
-      const salary = Math.round(ECON.salary * (state.perks.kidem ? 1.2 : 1));
+      const salary = Math.round(ECON.salary * (state.perks.kidem ? 1.2 : 1) * F.salaryCover(state.day));
       const income = [{ label: state.perks.kidem ? 'Taban maaş (kıdem zamlı)' : 'Günlük taban maaş', amount: salary, due: true }, { label: 'Doğru işlem primi', amount: t.bonus }];
       if (t.security) income.push({ label: 'Güvenlik ödülü', amount: t.security });
       if (t.bribe) income.push({ label: 'Kaynağı sorulmayan zarf', amount: t.bribe });
       if (t.invest) income.push({ label: 'Yatırım komisyonu', amount: t.invest });
       if (t.policy) income.push({ label: 'Poliçe primi', amount: t.policy });
       if (t.special) income.push({ label: t.specialLabel, amount: t.special });
+      if (t.dividend) income.push({ label: 'Hisse temettüsü', amount: t.dividend });
+      if (t.sold) income.push({ label: 'Şahsi portföy satışı', amount: t.sold });
       const expenses = dayExpenses(state.dayInfo).concat(todayExtras).map(e => ({ label: e.label, amount: e.amount, due: true }));
       if (state.cracks && !glassProof()) {
         expenses.push({ label: content.GLASS.label, amount: state.upgrades.zirhliCam ? content.GLASS.repairArmored : content.GLASS.repair, due: true });
@@ -1020,6 +1143,8 @@
       if (t.claims) expenses.push({ label: 'Yatırımcı tazminatı', amount: t.claims });
       if (t.fines) expenses.push({ label: 'Gün içi para cezaları', amount: t.fines });
       if (t.gifts) expenses.push({ label: 'Çay, tatlı ve gönül alma', amount: t.gifts });
+      if (t.bought) expenses.push({ label: 'Şahsi portföy alımı', amount: t.bought });
+      if (t.estate) expenses.push({ label: 'Emlak ve ofis lüksü', amount: t.estate });
       const due = income.filter(i => i.due).reduce((s, i) => s + i.amount, 0) - expenses.filter(i => i.due).reduce((s, i) => s + i.amount, 0);
       return { startCash: t.startCash, income, expenses, projected: state.cash + due };
     }
@@ -1027,13 +1152,21 @@
       const t = state.today, l = ledger();
       l.income.filter(i => i.due).forEach(i => { state.cash += i.amount; state.stats.totalEarned += i.amount; });
       l.expenses.filter(e => e.due).forEach(e => pay(null, e.amount));
+      let forced = 0;
+      if (state.cash < 0 && personal.total() > 0) {                 // iflastan önce portföy bozdurulur
+        const before = state.cash;
+        personal.cover(-state.cash);
+        forced = state.cash - before;
+        l.income.push({ label: 'Zorunlu portföy satışı', amount: forced });
+      }
+      if (t.mistakes === 0 && t.served >= CLEAN_DAY_MIN) press('EVENT_PERFECT_DAY');
       if (t.mistakes === 0 && t.served >= CLEAN_DAY_MIN) applyPoints(content.FACTION_RULES.cleanDay, 'Hatasız gün');
       const cleanDay = t.mistakes <= CLEAN_DAY_MAX_ERRORS && t.served >= CLEAN_DAY_MIN;
       const strikeRemoved = cleanDay && state.strikes > 0;
       if (strikeRemoved) state.strikes -= 1;
       state.report = {
         day: state.day, startCash: t.startCash, income: l.income, expenses: l.expenses, endCash: state.cash,
-        served: t.served, correct: t.correct, mistakes: t.mistakes, cleanDay, strikeRemoved, bankProfit: state.bankProfit,
+        served: t.served, correct: t.correct, mistakes: t.mistakes, cleanDay, strikeRemoved, bankProfit: state.bankProfit, forced,
         nextExpenses: dayExpenses(content.getDay(state.day + 1)).concat(nextDayExpenses).reduce((sum, e) => sum + e.amount, 0)
       };
       career.best('bestCash', state.cash, state.day);
@@ -1062,7 +1195,7 @@
     }
 
     return {
-      state, os, vault, dialogue: dlg, market, career, safe: world.safe, pool: world.pool, bringsCash, goVault, leaveVault, cashDue, spoken: () => spoken, startDay, beginShift, tick, callNext, decide, buy, finishReport, continueEndless, snapshotStats,
+      state, os, vault, dialogue: dlg, market, personal, trade, buyLife, buyLuxury, sip, canSip, snapshot, restore, setTutorial: on => { world.tutorial = !!on; }, career, safe: world.safe, pool: world.pool, bringsCash, goVault, leaveVault, cashDue, spoken: () => spoken, startDay, beginShift, tick, callNext, decide, buy, finishReport, continueEndless, snapshotStats,
       addPoints, canUsePerk, perkCooldown, usePerk, summon, openOS, closeOS, markUv, answerMail, answerBribe, bribeOffer,
       isComplex, codeProblem, fxRate, ledger, liveRules, activeRules
     };

@@ -37,7 +37,21 @@
   ];
   const reason = id => REASONS.concat(FX_REASONS, OP_REASONS).find(r => r.id === id) || null;
 
-  const inflation = day => (day <= 3 ? 1 : day <= 6 ? 1.25 : day <= 9 ? 1.55 : 1.55 + 0.25 * Math.ceil((day - 9) / 3));
+  // Ekonomik mevsimler (OBRUK_OS_V3_ENDGAME_SPEC §4.2): 4. günden başlar, her biri 3 gün sürer, sırayla döner
+  const SEASONS = [
+    { id: 'HOLIDAY_RUSH', name: 'Bayram Nakit İzdihamı', desc: 'Yüklü nakit iki katı, sabır %15 az, işlem primi +%25.' },
+    { id: 'BACK_TO_SCHOOL', name: 'Okul & Harç Açılışı', desc: 'Kredi talebi 1,8 katı, BörekTech yükselişte. DTI sınırı %55 yerine %38.' },
+    { id: 'DEVALUATION', name: 'Devalüasyon Haftası', desc: 'Enflasyon +%18. Altın ve döviz fırlar, ObrukCoin iki kat oynar.' },
+    { id: 'TAX_MONTH', name: 'Vergi Ayı', desc: 'Fatura ve vergi müşterisi iki katı, absürt kesintiler +%15, OksijenGaz yükselişte.' }
+  ];
+  const SEASON_DAYS = 3;
+  const seasonOf = day => (day < 4 ? null : SEASONS[Math.floor((day - 4) / SEASON_DAYS) % SEASONS.length]);
+  const inSeason = (day, id) => { const s = seasonOf(day); return !!s && s.id === id; };
+  const baseInflation = day => (day <= 3 ? 1 : day <= 6 ? 1.25 : day <= 9 ? 1.55 : 1.55 + 0.25 * Math.ceil((day - 9) / 3));
+  const inflation = day => Math.round(baseInflation(day) * (inSeason(day, 'DEVALUATION') ? 1.18 : 1) * 100) / 100;
+  /* Taban maaş enflasyonun en fazla %95'ini kapatır; giderler tamamıyla artar (§2.1) */
+  const INFLATION_COVER = 0.95;
+  const salaryCover = day => 1 + (inflation(day) - 1) * INFLATION_COVER;
   const monthlyRate = day => 0.032 * Math.min(2, inflation(day));
 
   function payment(P, r, n) {
@@ -95,6 +109,7 @@
 
   FVD.Finance = {
     TERM_MIN, TERM_MAX, PACKAGES, REASONS, FX_REASONS, OP_REASONS, reason, FX_TOLERANCE: 0.02,
+    SEASONS, SEASON_DAYS, seasonOf, inSeason, salaryCover, INFLATION_COVER,
     clamp, inflation, monthlyRate, payment, dti, safeLimit, basePD, assess,
     counterChance, upsellChance, eligibility, counterMood, upsellMood, counterBonus, upsellBonus
   };

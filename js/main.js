@@ -75,6 +75,7 @@
     $('hud-circulars').replaceChildren(...(rules.length ? rules.map(t => el('p', '', t)) : [el('p', '', 'Bugün özel genelge yok.')]), ...(s.rules && s.rules.minScore ? [el('p', '', 'Asgari kredi skoru: ' + s.rules.minScore)] : []));
     factionHud();
     clock();
+    decor();
     pcStatus();
   }
   function factionHud() {
@@ -83,6 +84,16 @@
       g.querySelector('.fg-num').textContent = value;
       g.querySelector('.fg-bar').firstElementChild.style.width = value + '%';
     });
+  }
+  /* Satın alınan lüksler gişede görünür */
+  function decor() {
+    const d = game.state.decor;
+    stage.classList.toggle('gold-stamp', !!d.altinDamga);
+    $('neon').classList.toggle('hidden', !d.neon);
+    $('desk-chair').classList.toggle('hidden', !d.deriKoltuk);
+    $('btn-sip').classList.toggle('hidden', !d.kahveMakinesi);
+    $('btn-sip').disabled = !game.canSip() || busy;
+    $('btn-sip').classList.toggle('used', !!(game.state.today && game.state.today.sip));
   }
   function clock() {
     const m = game.state.minute;
@@ -105,6 +116,7 @@
     surface.classList.toggle('uv-lamp', !!s.upgrades.uvLamp);
     btnSecurity.classList.toggle('alert', active && (!!s.customer.robberyNote || game.os.state.silentReportFiled));
     dockStatus();
+    decor();
     renderChoices();
     pcStatus();
   }
@@ -306,13 +318,13 @@
     isTransitioning = false;
   }
   /* ---------- arka kasa odası geçişi ---------- */
-  const TURN = 300;
+  const turnMs = () => (game.state.decor.deriKoltuk ? 150 : 300);
   let turnRun = 0;
   function turn(toVault, done) {
     Audio.play('turn');
     vaultBox.classList.remove('hidden');
     const out = toVault ? $('gise') : vaultBox, into = toVault ? vaultBox : $('gise'), dir = toVault ? 1 : -1;
-    const token = ++turnRun;
+    const token = ++turnRun, TURN = turnMs();
     const end = () => { if (token !== turnRun) return; endCrt(); vaultBox.classList.toggle('hidden', !toVault); $('gise').style.visibility = toVault ? 'hidden' : ''; done(); };
     $('gise').style.visibility = '';
     if (motionOff()) return end();
@@ -374,7 +386,7 @@
     booth.classList.add('fogged');
     bubble.classList.add('hidden');
     Audio.play('neckBreath');
-    if (first) later(TURN, () => { Audio.play('tension'); showToast('Burhi desteleri saydı. Camdan. Burnuyla.', 2600); });
+    if (first) later(turnMs(), () => { Audio.play('tension'); showToast('Burhi desteleri saydı. Camdan. Burnuyla.', 2600); });
     later(2700, () => {
       if (token !== goblinRun) return;
       fx.remove();
@@ -769,17 +781,87 @@
     });
     return b;
   }
+  /* ---------- kayıtlar ---------- */
+  const short = n => (Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + 'M' : Math.round(n / 1000) + 'K') + ' OBD';
+  const saveLabel = d => 'GÜN ' + String(d.day).padStart(2, '0') + ' | ' + short(d.cash);
+  /* İlk tık sorar, ikinci tık yapar */
+  function sure(cls, text, question, fn) {
+    let armed = false;
+    const b = button(cls, text, () => {
+      Audio.play('click');
+      if (!armed) { armed = true; b.textContent = question; b.classList.add('armed'); return; }
+      fn();
+    });
+    return b;
+  }
+  function slotScreen(back, snapshot) {
+    const p = el('div', 'panel'), list = el('div', 'slots');
+    p.append(el('h1', '', 'KAYIT SLOTLARI'), el('p', '', snapshot ? 'Bu sabahın görüntüsü seçtiğiniz slota yazılır.' : 'Her kayıt bir sabahın görüntüsüdür: yüklenince o günün başına dönersiniz.'));
+    const row = (slot, title) => {
+      const d = saves.load(slot), r = el('div', 'slot'), box = el('div', 'slot-actions');
+      r.append(el('b', '', title), el('span', '', d ? saveLabel(d) + ' · ' + new Date(d.savedAt).toLocaleString('tr', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'boş'), box);
+      const write = () => { const ok = saves.save(slot, snapshot); if (ok) dispatch('GAME_SAVED', { slot }); showToast(ok ? title + ' yazıldı: ' + saveLabel(snapshot) : 'Tarayıcı kaydetmeye izin vermiyor.', 2600); slotScreen(back, snapshot); };
+      if (snapshot && slot !== 'auto') box.append(d ? sure('btn-alt', 'ÜSTÜNE YAZ', 'EMİN MİSİNİZ?', write) : button('btn-alt', 'BURAYA KAYDET', write));
+      if (!snapshot && d) box.append(button('btn-alt', 'YÜKLE', () => { Audio.init(); newGame(d); }), sure('btn-alt danger', 'SİL', 'SİLİNSİN Mİ?', () => { saves.remove(slot); slotScreen(back, snapshot); }));
+      list.append(r);
+    };
+    if (!snapshot) row('auto', 'OTOMATİK');
+    for (let i = 1; i <= saves.SLOTS; i++) row(String(i), 'SLOT ' + i);
+    p.append(list, actions(button('btn-main', 'GERİ', () => { Audio.play('click'); back(); })));
+    showOverlay(p);
+  }
+  function startCareer() {
+    Audio.init();
+    Audio.play('click');
+    const lesson = !saves.meta.tutorialDone;
+    game.setTutorial(lesson);
+    game.startDay(1);
+    if (lesson) tutorial.start();
+  }
   function menuScreen() {
     const p = el('div', 'panel');
     p.append(Art.logo(), el('h1', '', Content.GAME.title), el('h2', '', Content.GAME.branch), el('p', '', Content.GAME.tagline),
-      lines(Content.GAME.intro), el('p', 'disclaimer', Content.GAME.disclaimer),
-      actions(button('btn-main', 'İŞE BAŞLA', () => { Audio.init(); Audio.play('click'); game.startDay(1); }), motionButton()), el('span', 'build-menu', Content.GAME_VERSION));
+      ...(saves.load('auto') ? [] : [lines(Content.GAME.intro)]), el('p', 'disclaimer', Content.GAME.disclaimer),
+      actions(...menuButtons()), actions(lessonButton(), motionButton()), el('span', 'build-menu', Content.GAME_VERSION));
     showOverlay(p);
   }
+  function menuButtons() {
+    const auto = saves.load('auto'), any = auto || [1, 2, 3].some(i => saves.load(String(i))), list = [];
+    if (auto) list.push(button('btn-main', '▶ DEVAM ET — ' + saveLabel(auto), () => { Audio.init(); Audio.play('click'); newGame(auto); }));
+    list.push(auto && auto.day > 1 ? sure('btn-alt', 'YENİ KARİYER', 'OTOMATİK KAYIT SİLİNİR. EMİN MİSİNİZ?', startCareer) : button(auto ? 'btn-alt' : 'btn-main', 'YENİ KARİYER', startCareer));
+    if (any) list.push(button('btn-alt', 'KAYIT SLOTLARI', () => { Audio.play('click'); slotScreen(menuScreen); }));
+    return list;
+  }
+  function lessonButton() {
+    const label = () => '1. GÜN EĞİTİMİ: ' + (saves.meta.tutorialDone ? 'KAPALI' : 'AÇIK');
+    const b = button('btn-alt', label(), () => { saves.meta.tutorialDone = !saves.meta.tutorialDone; saves.saveMeta(); b.textContent = label(); Audio.play('click'); });
+    return b;
+  }
+
+  /* ---------- sabah gazetesi: 3,5 sn, tıkla ya da Boşluk ile geçilir ---------- */
+  let paperTimer = 0;
+  function paperScreen(info, next) {
+    const N = FVD.Newspaper, s = game.state, lead = N.byId(s.paper.lead), season = s.paper.season && info.season, p = el('div', 'panel paper');
+    const pass = () => { clearTimeout(paperTimer); Audio.play('paper'); next(); };
+    const stay = button('btn-alt', 'OKUYORUM, DUR', e => { e.stopPropagation(); clearTimeout(paperTimer); stay.disabled = true; stay.textContent = 'SAYFA AÇIK'; p.classList.add('held'); });
+    const head = el('div', 'paper-head'), cols = el('div', 'paper-cols');
+    head.append(el('span', '', 'SAYI ' + (403 + s.day)), el('b', '', 'MOR OBRUK GAZETESİ'), el('span', '', '200 OBD'));
+    s.paper.side.map(N.byId).forEach(h => { const a = el('article', ''); a.append(el('h3', '', h.title), el('p', '', h.text)); cols.append(a); });
+    p.append(head, el('div', 'paper-date', info.dateText), el('h1', '', lead.title), el('p', 'paper-lead', lead.text), cols);
+    if (season) { const box = el('div', 'paper-season'); box.append(el('b', '', 'EKONOMİ SERVİSİ — ' + season.name.toLocaleUpperCase('tr')), el('p', '', season.desc)); p.append(box); }
+    p.append(actions(button('btn-main', 'MESAİYE GEÇ (BOŞLUK)', e => { e.stopPropagation(); pass(); }), stay), el('i', 'paper-clock'));
+    p.addEventListener('click', pass);
+    showOverlay(p);
+    Audio.play('sfx_newspaper_flip');
+    clearTimeout(paperTimer);
+    paperTimer = later(N.SECONDS * 1000, () => { if (p.isConnected) next(); });
+  }
   function briefScreen(info) {
-    const p = el('div', 'panel brief'), n = circularNodes(info, null);
-    p.append(el('h1', '', info.title), el('h2', '', info.dateText), ...n.head, ...n.special, n.list,
-      actions(button('btn-main', 'MESAİYE BAŞLA', () => { hideOverlay(); game.beginShift(); })));
+    const p = el('div', 'panel brief'), n = circularNodes(info, null), s = game.state, extra = [];
+    if (info.season) extra.push(el('div', 'season-strip', 'MEVSİM: ' + info.season.name.toLocaleUpperCase('tr') + ' — ' + info.season.desc));
+    if (s.night.length) { const box = el('div', 'night'); box.append(el('b', '', 'GECE OLANLAR'), ...s.night.map(x => el('p', x.kind, x.text))); extra.push(box); }
+    p.append(el('h1', '', info.title), el('h2', '', info.dateText), ...extra, ...n.head, ...n.special, n.list,
+      actions(button('btn-main', 'MESAİYE BAŞLA', () => { hideOverlay(); game.beginShift(); }), button('btn-alt', 'SLOTA KAYDET', () => { Audio.play('click'); slotScreen(() => briefScreen(info), game.snapshot()); })));
     showOverlay(p);
   }
   function statsBlock(s) {
@@ -868,7 +950,8 @@
       queueLed();
       hud();
       controls();
-      briefScreen(d.info);
+      if (!d.restored && saves.save('auto', game.snapshot())) dispatch('GAME_SAVED', { slot: 'auto' });
+      if (game.state.paper && !d.restored) paperScreen(d.info, () => briefScreen(d.info)); else briefScreen(d.info);
     },
     shift() { Audio.play('beep'); controls(); },
     clock() { clock(); if (game.state.inVault) room.time(); },
@@ -899,6 +982,11 @@
       });
     },
     settled() { os.refresh(); },
+    marketTick() { os.refresh(); },
+    PERSONAL_ORDER_FILLED(o) { if (o.when === 'sabah') return later(700, () => Audio.play('sfx_stop_loss_trigger')); Audio.play('sfx_stop_loss_trigger'); showToast(o.text, 5200); os.refresh(); },
+    LIFE_TIER_UPGRADED() { hud(); },
+    luxury() { hud(); controls(); },
+    sip() { Audio.play('sfx_tea_sip'); decor(); showToast('Ekstra yudum: müşteriye de bir fincan. Sabır yenilendi.', 2600); },
     policySold(p) { Audio.play('coin'); showToast('Poliçe satıldı: ' + p.name + '. Prim ' + signed(p.premium), 3000); },
     osPolicy() { renderChoices(); },
     seri(d) { later(1300, () => { Audio.play('coin'); showToast('SERİ MEMUR PRİMİ: 10 doğru işlem, ' + signed(d.amount), 3000); }); },
@@ -1034,6 +1122,7 @@
       os.hide();
       hud();
       controls();
+      saves.remove('auto');                        // biten koşuya devam edilmez; slotlar kalır
       later(d.type === 'kovulma' ? 2600 : 0, () => {
         hideFax();
         Audio.play('gameover');
@@ -1065,12 +1154,16 @@
     slip.append(note);
   }
 
-  const CAREER_KEY = 'mor-obruk-kariyer';
-  const careerStore = {
-    load() { try { return JSON.parse(localStorage.getItem(CAREER_KEY)); } catch (e) { return null; } },
-    save(state) { try { localStorage.setItem(CAREER_KEY, JSON.stringify(state)); } catch (e) { /* depolama kapalı */ } }
-  };
-  function newGame() {
+  let storage = null;
+  try { storage = localStorage; } catch (e) { /* depolama kapalı */ }
+  const saves = FVD.SaveManager.create(storage);
+  function dispatch(type, data) {
+    if (handlers[type]) handlers[type](data);
+    if (tutorial) tutorial.event(type, data);
+  }
+  let tutorial = null;
+  /* data: kayıt; verilirse menü yerine o sabah açılır */
+  function newGame(data) {
     run += 1;
     releaseStamp();
     endCrt();
@@ -1088,7 +1181,9 @@
     drawer.classList.remove('open', 'pinned');
     desk.classList.remove('shake', 'quake');
     busy = false;
-    game = FVD.Game.engine = Engine.create({ content: Content, store: careerStore, emit: (type, data) => { if (handlers[type]) handlers[type](data); } });
+    clearTimeout(paperTimer);
+    tutorial.finish(true);
+    game = FVD.Game.engine = Engine.create({ content: Content, store: saves.career, emit: dispatch });
     os.reset();
     os.hide();
     hideFax();
@@ -1100,7 +1195,7 @@
     setMood(0, null);
     hud();
     controls();
-    menuScreen();
+    if (data) game.restore(data); else menuScreen();
   }
 
   /* ---------- girdiler ---------- */
@@ -1118,6 +1213,7 @@
   btnApprove.addEventListener('click', () => holdStamp('onay'));
   btnReject.addEventListener('click', () => holdStamp('red'));
   btnUv.addEventListener('click', toggleUv);
+  $('btn-sip').addEventListener('click', () => { if (!busy) game.sip(); });
   $('btn-calc').addEventListener('click', toggleCalc);
   $('btn-tidy').addEventListener('click', tidy);
   $('pc').addEventListener('click', () => openOs());
@@ -1184,13 +1280,14 @@
     last = now;
     const waitingFax = game.state.phase === 'closing' && !game.state.customer && (faxPending || !fax.classList.contains('hidden'));
     if (overlay.classList.contains('hidden') && !waitingFax) game.tick(dt);
+    tutorial.frame();
     requestAnimationFrame(frame);
   }
 
   FVD.Game = { engine: null, newGame };
   $('booth-scene').append(Art.boothScene());
   $('pc').querySelector('.pc-art').append(Art.pc());
-  document.querySelectorAll('.desk-item').forEach(b => b.prepend(Art.deskItem(b.dataset.item)));
+  document.querySelectorAll('.desk-item[data-item]').forEach(b => b.prepend(Art.deskItem(b.dataset.item)));
   btnNext.querySelector('.bell').append(Art.bell());
   btnApprove.querySelector('.stamp-art').append(Art.stampTool('onay'));
   btnReject.querySelector('.stamp-art').append(Art.stampTool('red'));
@@ -1198,6 +1295,13 @@
     game: () => game, scale: () => scale, onExit: exitOs, sound: toggleSound, soundOn: () => !Audio.isMuted()
   });
   room = FVD.VaultRoom.create({ root: vaultBox, game: () => game, scale: () => scale, onExit: exitVault, onSound: toggleSound });
+  $('neon').append(Art.neonSign());
+  $('desk-chair').append(Art.chair());
+  $('btn-sip').querySelector('.sip-art').append(Art.espresso());
+  tutorial = FVD.Tutorial.create({
+    stage, scale: () => scale, game: () => game, os: () => os, busy: () => busy || isTransitioning, overlayOpen: () => !overlay.classList.contains('hidden'),
+    onDone(skipped) { if (!game || game.state.phase === 'menu') return; saves.meta.tutorialDone = true; saves.saveMeta(); if (skipped && game.state.phase === 'shift') showToast('Eğitim kapatıldı. Genelge klasöründeki (G) İşlem Rehberi hep açık.', 3200); }
+  });
   $('build-tag').textContent = $('os-build').textContent = Content.GAME_VERSION;
   soundLabel();
   setMotion(motionReduced());

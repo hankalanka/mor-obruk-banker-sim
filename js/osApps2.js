@@ -172,8 +172,8 @@
     return {
       invest_desk(body) {
         const u = ui();
-        add(body, investorStrip(cust()), tabs(u.inv, [['piyasa', 'Piyasa & Grafikler'], ['dagit', 'Portföy Dağıtıcı'], ['aktif', 'Aktif Portföyler (' + G().market.state.portfolios.length + ')']], (t) => { u.inv = t; }));
-        (u.inv === 'piyasa' ? marketTab : u.inv === 'dagit' ? allocTab : bookTab)(body);
+        add(body, u.inv === 'sahsi' ? null : investorStrip(cust()), tabs(u.inv, [['piyasa', 'Piyasa & Grafikler'], ['dagit', 'Portföy Dağıtıcı'], ['aktif', 'Aktif Portföyler (' + G().market.state.portfolios.length + ')'], ['sahsi', 'Şahsi Portföy']], (t) => { u.inv = t; }));
+        (u.inv === 'piyasa' ? marketTab : u.inv === 'dagit' ? allocTab : u.inv === 'sahsi' ? k.personalTab : bookTab)(body);
       },
 
       obruk_news(body) {

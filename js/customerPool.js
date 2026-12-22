@@ -122,6 +122,8 @@
       for (let i = size - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
     };
     return {
+      dump: () => [left, said],
+      load: (d) => { [left, said] = d; },
       left: () => left.length,
       draw(ok) {
         if (!left.length) refill();
@@ -198,7 +200,18 @@
       return pick(cat, ctx, extra);
     }
 
-    return { draw, reserve, release, person, pick, line, signature, byId, remaining: () => queue.slice(), away: () => [...away] };
+    const dump = () => ({ queue, last, recent, people, away: [...away], used: Object.fromEntries(Object.entries(usedSignature).map(([k, v]) => [k, [...v]])), bags: Object.fromEntries(Object.entries(bags).map(([k, b]) => [k, b.dump()])) });
+    function load(d) {
+      const known = (id) => !!byId(id);
+      queue = d.queue.filter(known);
+      last = d.last;
+      recent = d.recent.filter(known);
+      Object.assign(people, d.people);
+      d.away.filter(known).forEach((id) => away.add(id));
+      Object.keys(d.used).forEach((id) => { usedSignature[id] = new Set(d.used[id]); });
+      Object.keys(d.bags).filter((cat) => bank[cat]).forEach((cat) => { (bags[cat] = createBag(bank[cat].length, rng)).load(d.bags[cat]); });
+    }
+    return { dump, load, draw, reserve, release, person, pick, line, signature, byId, remaining: () => queue.slice(), away: () => [...away] };
   }
 
   const taxKind = (text) => { const hit = TAX_KINDS.find(([re]) => re.test(lower(text))); return hit ? hit[1] : 'Karma Vergi Borcu'; };

@@ -51,7 +51,7 @@
     });
 
     function freshUi() {
-      ui = Object.assign(FVD.OSApps2.BLANK(), {
+      ui = Object.assign(FVD.OSApps2.BLANK(), FVD.OSApps3.BLANK(), {
         doc: 'id', crm: 'kimlik', crmTc: '', crmInput: '', crmBusy: false, sig: null, sigWarn: false, ledgerFilter: 'hepsi', ledgerSeen: false,
         mail: ui ? ui.mail : 'gelen', mailSel: null, vault: ui ? ui.vault : 'gun', comp: 'masak', compTc: '', tool: 'APPROVE', studio: null, reason: null,
         fxCur: 'LAV', fxUnits: '', fxRate: '', fxReason: null, fxSeen: true, notes: 'kanit'
@@ -385,12 +385,13 @@
         const st = ui.studio || (ui.studio = { amount: c.requestedAmount, term: c.requestedTerm, packages: [], collateral: false });
         const asked = OS().quote({ amount: c.requestedAmount, term: c.requestedTerm });
         const min = S().rules.minScore || 500;
-        const kind = asked.dti <= 0.35 ? 'ok' : asked.dti <= 0.55 ? 'warn' : 'danger';
+        const limit = Content.dtiLimit(c, S().rules), tight = limit < 0.55, easy = tight ? limit : 0.42;
+        const kind = asked.dti <= Math.min(0.35, easy) ? 'ok' : asked.dti <= limit ? 'warn' : 'danger';
 
         const a = section('A · FİNANSAL DURUM & DTI', add(el('div', 'os-grid3'),
           stat('Beyan geliri', tl(f.declaredIncome)), stat('Doğrulanmış gelir', view.verified ? tl(view.income) : 'DOĞRULANMADI', view.verified ? 'ok' : 'warn'), stat('Mevcut borç / ay', tl(view.debt)),
-          stat('Talep', tl(c.requestedAmount) + ' / ' + c.requestedTerm + ' ay'), stat('Yeni taksit', tl(asked.monthly)), stat('DTI', pct(asked.dti), kind)), meter(Math.min(1, asked.dti), kind, 0.42),
-          el('p', 'os-dim', 'DTI: %35 altı upsell adayı · %42’ye kadar kabul · %55’e kadar karşı teklif · üstü yüksek batık.'),
+          stat('Talep', tl(c.requestedAmount) + ' / ' + c.requestedTerm + ' ay'), stat('Yeni taksit', tl(asked.monthly)), stat('DTI', pct(asked.dti), kind)), meter(Math.min(1, asked.dti), kind, easy),
+          tight ? note('warn', 'OKUL DÖNEMİ: bu dosyada DTI sınırı %38. Üstü karşı teklif ya da ret.') : el('p', 'os-dim', 'DTI: %35 altı upsell adayı · %42’ye kadar kabul · %55’e kadar karşı teklif · üstü yüksek batık.'),
           add(el('div', 'os-field'), el('span', 'osf-k', 'Kredi skoru ' + f.score + ' (eşik ' + min + ')'), meter(f.score / 1000, f.score < min ? 'danger' : f.score >= 780 ? 'ok' : 'warn', min / 1000)));
         const b = section('B · ROI & DİYALOG İSTİHBARATI', add(el('div', 'os-grid3'), stat('Temerrüt (PD)', pct(asked.pd), asked.pd > 0.55 ? 'danger' : asked.pd > 0.3 ? 'warn' : 'ok'),
           stat('Banka kârı (EV)', (asked.ev < 0 ? '−' : '+') + dots(asked.ev), asked.ev < 0 ? 'danger' : 'ok'), stat('Proje', view.roi === 'BATIK' ? 'BATIK / SPEKÜLATİF' : view.roi === 'SAGLAM' ? 'SAĞLAM' : 'BİLİNMİYOR', view.roi === 'BATIK' ? 'danger' : view.roi === 'SAGLAM' ? 'ok' : 'warn')),
@@ -510,11 +511,13 @@
       }
     };
 
-    const v2 = FVD.OSApps2.create({
+    const kit = {
       el, add, btn, field, section, note, empty, tabs, stat, meter, tl, dots, money, pct, clock, parseNum, toast, flagButton, reasonButton, makeReject, codeCard, made, openApp, Audio, Content,
       ui: () => ui, G, S, OS, cust, refresh: refreshAll, icons: () => renderIcons()
-    });
-    Object.assign(apps, v2);
+    };
+    const v3 = FVD.OSApps3.create(kit);
+    kit.personalTab = v3.personalTab;
+    Object.assign(apps, FVD.OSApps2.create(kit), v3);
 
     function reasonButton(r, selected, pick) {
       const proven = OS().state.matched.some(m => m.reasonId === r.id);
@@ -540,7 +543,7 @@
       const step = c.requestedAmount >= 50000 ? 1000 : 500, req = c.requestedAmount;
       function update() {
         const q = OS().quote(st), chance = up ? q.upsellChance : q.counterChance;
-        out.replaceChildren(stat('Yeni taksit', tl(q.monthly)), stat('Yeni DTI', pct(q.dti), q.dti <= 0.42 ? 'ok' : q.dti <= 0.55 ? 'warn' : 'danger'), stat('PD', pct(q.pd), q.pd > 0.55 ? 'danger' : q.pd > 0.3 ? 'warn' : 'ok'),
+        out.replaceChildren(stat('Yeni taksit', tl(q.monthly)), stat('Yeni DTI', pct(q.dti), q.dti <= Math.min(0.42, Content.dtiLimit(c, S().rules)) ? 'ok' : q.dti <= Content.dtiLimit(c, S().rules) ? 'warn' : 'danger'), stat('PD', pct(q.pd), q.pd > 0.55 ? 'danger' : q.pd > 0.3 ? 'warn' : 'ok'),
           stat('Banka kârı (EV)', (q.ev < 0 ? '−' : '+') + dots(q.ev), q.ev < 0 ? 'danger' : 'ok'), stat('Kabul şansı (sakinse)', pct(chance), chance > 0.6 ? 'ok' : chance > 0.35 ? 'warn' : 'danger'), stat('Tahmini prim', '+' + dots(up ? q.upsellBonus : q.counterBonus), 'ok'));
         go.textContent = (up ? 'UPSELL' : 'KARŞI TEKLİF') + ' OLUŞTUR: ' + tl(st.amount) + ' / ' + st.term + ' ay →';
         go.disabled = up ? st.amount <= req && !st.packages.length : st.amount === req && st.term === c.requestedTerm && !st.collateral;
@@ -655,7 +658,7 @@
       codeCardBox.replaceChildren(el('h4', '', c.code), ...rows.map(([k, v]) => add(el('p', ''), el('span', '', k), el('b', '', v))));
     }
     function renderStart() {
-      startMenu.replaceChildren(el('h4', '', 'ObrukOS v2.0 (yama 4.04)'), ...OSLogic.APPS.filter(a => S().day >= a.day).map(a => btn('os-btn', a.title, () => { startMenu.classList.add('hidden'); openApp(a.id); })),
+      startMenu.replaceChildren(el('h4', '', 'ObrukOS v3.0 (yama 4.04)'), ...OSLogic.APPS.filter(a => S().day >= a.day).map(a => btn('os-btn', a.title, () => { startMenu.classList.add('hidden'); openApp(a.id); })),
         el('p', 'os-dim os-build', 'Mor Obruk Bankası ' + Content.GAME_VERSION),
         el('p', 'os-dim', 'TAB gişe · Alt+1..9 uygulama · ESC pencereyi kapat'), btn('os-btn', host.soundOn() ? 'Ses: açık' : 'Ses: kapalı', () => { host.sound(); renderStart(); }));
     }
@@ -688,7 +691,7 @@
       clearTimeout(queryTimer);
       ui = null;
       freshUi();
-      ['credit_engine', 'faction_net', 'fx_market', 'compliance_db', 'invest_desk', 'obruk_news', 'insurance_hub', 'tax_portal', 'safe_vault_os'].forEach(id => seenApps.delete(id));
+      ['credit_engine', 'faction_net', 'fx_market', 'compliance_db', 'invest_desk', 'obruk_news', 'insurance_hub', 'tax_portal', 'safe_vault_os', 'life_market'].forEach(id => seenApps.delete(id));
       OSLogic.APPS.forEach(a => wm.close(a.id));
     }
     function key(e) {                     // true: tuş tüketildi
@@ -697,7 +700,8 @@
       return false;
     }
     freshUi();
-    return { show, hide, reset, newCustomer, refresh: () => { if (!root.classList.contains('hidden')) refreshAll(); }, key, openApp, unread, freshNews, copy, wm, spike: () => { ui.fxSeen = false; }, prefill: tc => { ui.crmInput = tc; } };
+    return { show, hide, reset, newCustomer, refresh: () => { if (!root.classList.contains('hidden')) refreshAll(); }, key, openApp, unread, freshNews, copy, wm, tab: (key, value) => { ui[key] = value; },
+      checked: () => isCurrent() && !ui.crmBusy && (wm.isOpen('customer_crm') || wm.isOpen('ledger_audit')), spike: () => { ui.fxSeen = false; }, prefill: tc => { ui.crmInput = tc; } };
   }
 
   FVD.ObrukOS = { create };

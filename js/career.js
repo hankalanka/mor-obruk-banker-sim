@@ -1,4 +1,4 @@
-/* MOR OBRUK BANKASI — kariyer istatistikleri ve 12 kalıcı rozet (OBRUK_OS_V2_APPS §3.4). DOM yok; saklama işini store yapar. */
+/* MOR OBRUK BANKASI — kariyer istatistikleri ve kalıcı rozetler (OBRUK_OS_V2_APPS §3.4). DOM yok; saklama işini store yapar. */
 (function () {
   'use strict';
   const FVD = (globalThis.FVD = globalThis.FVD || {});
@@ -16,9 +16,10 @@
     { id: 'OBRUKTAN_DONEN', name: 'Obruktan Dönen', desc: 'Bir portföyü tek vadede en az %50 büyüt.', of: ['moonshots', 1] },
     { id: 'CIT_USTASI', name: 'Çit Ustası', desc: '10 sigorta poliçesi sat.', of: ['policies', 10] },
     { id: 'ROENTGEN', name: 'Röntgenci (Kasa)', desc: 'X-Ray ile 3 yasaklı eşya yakala.', of: ['xrays', 3] },
-    { id: 'KASA_DOLU', name: 'Hiperzengin', desc: 'Kişisel kasanda 250.000 OBD gör.', of: ['bestCash', 250000] }
+    { id: 'KASA_DOLU', name: 'Hiperzengin', desc: 'Kişisel kasanda 250.000 OBD gör.', of: ['bestCash', 250000] },
+    { id: 'ADA', name: 'Ada Sahibi', desc: 'Özel Obruk Adası’nı satın al. Obruk dahil.', of: ['islands', 1] }
   ];
-  const BLANK = { bestDay: 1, bestCash: 0, served: 0, correct: 0, cleanDays: 0, robbers: 0, fakes: 0, managed: 0, profit: 0, profits: 0, storms: 0, moonshots: 0, commission: 0, policies: 0, xrays: 0, taxes: 0, points: 0, runs: 0 };
+  const BLANK = { bestDay: 1, bestCash: 0, served: 0, correct: 0, cleanDays: 0, robbers: 0, fakes: 0, managed: 0, profit: 0, profits: 0, storms: 0, moonshots: 0, commission: 0, policies: 0, xrays: 0, taxes: 0, points: 0, runs: 0, islands: 0 };
 
   /* store: { load():object|null, save(object) } */
   function create(store, emit) {

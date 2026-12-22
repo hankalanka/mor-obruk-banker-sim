@@ -545,6 +545,34 @@
         formants: [[680, 460, 4, 1], [1450, 1950, 7, 0.75], [2600, 2700, 8, 0.4]],
         vol: 0.85, a: 0.03, hold: 0.19, dec: 0.2
       });
+    },
+
+    /* --- v0.40 --- */
+    // Gazete: silkeleme, uzun sayfa süpürmesi, düzeltme şaplağı
+    newspaperFlip(v) {
+      for (let i = 0; i < 3; i++) noise(v, { at: i * 0.05, f: rand(1800, 3000), to: rand(3600, 5200), q: 0.7, vol: 0.34, a: 0.012, dec: 0.06 });
+      noise(v, { at: 0.17, f: 900, to: 4200, q: 0.6, vol: 0.5, a: 0.1, hold: 0.04, dec: 0.16 });
+      noise(v, { at: 0.42, filter: 'lowpass', f: 1500, to: 320, vol: 0.7, a: 0.002, dec: 0.08 });
+    },
+    // Emir çalıştı: iki kısa uyarı, düşen ton, kasa tıkı
+    stopLoss(v) {
+      [0, 0.09].forEach(function (at) { tone(v, { at: at, f: 1320, type: 'square', lp: 2600, vol: 0.16, a: 0.002, hold: 0.03, dec: 0.03 }); });
+      tone(v, { at: 0.2, f: 880, to: 294, glide: 0.24, type: 'triangle', vol: 0.4, a: 0.004, hold: 0.06, dec: 0.22 });
+      noise(v, { at: 0.46, f: 2600, q: 1.4, vol: 0.4, a: 0.001, dec: 0.03 });
+      chime(v, 0.48, 1180, 0.12, 0.3);
+    },
+    // Büyük alım: üç basamak yukarı, zil ve anahtar şıngırtısı
+    upgradeBuy(v) {
+      melody(v, [392, 523, 784], 0.085, { type: 'triangle', vol: 0.36, a: 0.004, hold: 0.03, dec: 0.12 });
+      chime(v, 0.27, 1047, 0.26, 0.6);
+      for (let i = 0; i < 4; i++) tone(v, { at: 0.34 + i * 0.05, f: rand(2600, 3900), vol: 0.07, a: 0.001, dec: 0.07 });
+    },
+    // Höpürdetme ve bardağın tabağa konması
+    teaSip(v) {
+      noise(v, { f: 1100, to: 2700, q: 2.2, vol: 0.4, a: 0.08, hold: 0.16, dec: 0.09 });
+      noise(v, { at: 0.05, f: 3400, to: 4800, q: 1.4, vol: 0.12, a: 0.06, hold: 0.14, dec: 0.08 });
+      chime(v, 0.5, 2100, 0.2, 0.25);
+      vocal(v, { at: 0.62, pitch: [[0, 150], [0.25, 105]], formants: [[620, 480, 5, 0.8], [1080, 900, 6, 0.4]], vol: 0.3, a: 0.05, hold: 0.06, dec: 0.22 });
     }
   };
 
@@ -569,7 +597,11 @@
     sfx_fake_beep: 'fakeBeep',
     sfx_neck_breath: 'neckBreath',
     sfx_glass_thud: 'glassThud',
-    sfx_shout_cue: 'shout'
+    sfx_shout_cue: 'shout',
+    sfx_newspaper_flip: 'newspaperFlip',
+    sfx_stop_loss_trigger: 'stopLoss',
+    sfx_upgrade_buy: 'upgradeBuy',
+    sfx_tea_sip: 'teaSip'
   };
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
@@ -577,7 +609,7 @@
   const LIMIT = {
     paper: 90, key: 35, copy: 60, tap: 300, parrot: 350, tension: 1200, phone: 900,
     queueDing: 250, footsteps: 700, cashCounter: 300, cashCounterPro: 200, machineJam: 300, fakeBeep: 300,
-    neckBreath: 1800, glassThud: 110, bundle: 45, bandRip: 90, bandWrap: 150, bagDrop: 90, turn: 200, drawer: 120, shout: 450
+    neckBreath: 1800, glassThud: 110, bundle: 45, bandRip: 90, bandWrap: 150, bagDrop: 90, turn: 200, drawer: 120, shout: 450, newspaperFlip: 300, stopLoss: 500, upgradeBuy: 150, teaSip: 600
   };
   const DEFAULT_LIMIT = 25;
 

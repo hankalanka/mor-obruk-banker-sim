@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/vault.css">
 <link rel="stylesheet" href="css/obrukos.css">
 <link rel="stylesheet" href="css/v2.css">
+<link rel="stylesheet" href="css/v3.css">
 </head>
 <body>
 <div id="stage">
@@ -35,6 +36,7 @@
 
   <section id="booth" aria-label="Gişe penceresi">
     <div id="booth-scene"></div>
+    <div id="neon" class="hidden"></div>
     <div id="queue-led" aria-live="polite"></div>
     <div id="customer" class="hidden"></div>
     <div id="glass"></div>
@@ -47,6 +49,7 @@
   <section id="choices" class="hidden" aria-label="Cevap şıkları"></section>
 
   <div id="pc-shelf">
+    <button id="btn-sip" class="hidden" type="button" title="Günde bir kez: müşterinin sabrını yeniler"><span class="sip-art"></span><b>☕ EKSTRA YUDUM</b></button>
     <button id="pc" type="button" title="ObrukOS'u aç (TAB)">
       <span class="pc-art"></span>
       <span id="pc-status"></span>
@@ -70,6 +73,7 @@
       <button id="btn-uv" class="desk-item" type="button" data-item="torch" title="UV feneri (U)"></button>
       <button id="btn-calc" class="desk-item" type="button" data-item="calc" title="Hesap makinesi (C)"></button>
       <div id="desk-calendar" class="desk-item" data-item="calendar" title="Bugünün tarihi"><b></b><span></span></div>
+      <div id="desk-chair" class="desk-item hidden" title="Deri Yönetici Koltuğu"></div>
       <button id="btn-security" class="desk-item" type="button" data-item="panic" title="Tezgâh altı GÜVENLİK düğmesi (3)"></button>
     </div>
     <aside id="drawer" aria-label="Damga çekmecesi">
@@ -116,6 +120,10 @@
 <script src="js/customerPool.js"></script>
 <script src="js/market.js"></script>
 <script src="js/bankOps.js"></script>
+<script src="js/lifeMarket.js"></script>
+<script src="js/portfolio.js"></script>
+<script src="js/newspaper.js"></script>
+<script src="js/saveManager.js"></script>
 <script src="js/career.js"></script>
 <script src="js/content.js"></script>
 <script src="js/dialogueEngine.js"></script>
@@ -124,7 +132,9 @@
 <script src="js/engine.js"></script>
 <script src="js/windowManager.js"></script>
 <script src="js/osApps2.js"></script>
+<script src="js/osApps3.js"></script>
 <script src="js/obrukOS.js"></script>
+<script src="js/tutorial.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

@@ -23,7 +23,8 @@
     { id: 'insurance_hub', title: 'Sigorta & Paket Stüdyosu', label: 'Sigorta', day: 3, win: [560, 40, 620, 590] },
     { id: 'tax_portal', title: 'Vergi & Fatura Portalı', label: 'Vergi Portalı', day: 5, net: true, win: [560, 36, 620, 580] },
     { id: 'safe_vault_os', title: 'Kiralık Kasa & Envanter', label: 'Kiralık Kasa', day: 6, win: [440, 30, 760, 590] },
-    { id: 'career_hub', title: 'Kariyer, İstatistik & Rozetler', label: 'Kariyer', day: 1, win: [330, 40, 720, 580] }
+    { id: 'career_hub', title: 'Kariyer, İstatistik & Rozetler', label: 'Kariyer', day: 1, win: [330, 40, 720, 580] },
+    { id: 'life_market', title: 'Emlak & Yaşam Merdiveni', label: 'Emlak', day: 3, win: [360, 24, 780, 610] }
   ];
 
   /* api: { rng, emit, customer(), rules(), day(), fxRate(cur), base:number } */
@@ -103,11 +104,12 @@
       const counter = F.counterChance({
         requested, offered: o.amount, monthlyReq: asked.monthly, monthlyOff: a.monthly, flexibility: f.flexibility, extraCollateral: !!o.collateral && !view.collateral
       });
-      const upsell = F.upsellChance({ requested, offered: Math.max(requested, o.amount), packages, trust: f.trust, dtiUp: a.dti });
+      const extra = api.offerBonus ? api.offerBonus() : { upsell: 0, counter: 0 };
+      const upsell = F.clamp(F.upsellChance({ requested, offered: Math.max(requested, o.amount), packages, trust: f.trust, dtiUp: a.dti }) + extra.upsell, 0.05, 0.97);
       return Object.assign(a, {
         view, asked, requested, requestedTerm: term0,
         safe: F.safeLimit({ income: view.income, debt: view.debt, r: a.rate, n: a.term, score: view.score, minScore: api.rules().minScore }),
-        counterChance: counter, upsellChance: upsell,
+        counterChance: F.clamp(counter + extra.counter, 0.05, 0.97), upsellChance: upsell,
         eligibility: F.eligibility({ score: view.score, cashflow: f.cashflow, dti: asked.dti, hostile: f.hostile }),
         counterBonus: F.counterBonus(api.base, o.amount), upsellBonus: F.upsellBonus(api.base, requested, o.amount, packages)
       });

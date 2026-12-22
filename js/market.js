@@ -108,10 +108,13 @@
     return r;
   }
 
-  /* api: { rng, inflation(day), macro(day): MAG kurunun o günkü değişimi } */
+  // Mevsimin günlük itişi (OBRUK_OS_V3_ENDGAME_SPEC §4.2)
+  const SEASON_LIFT = { TAX_MONTH: { STOCK_OKSJ: 0.06 }, BACK_TO_SCHOOL: { STOCK_BRKT: 0.06 }, DEVALUATION: { GOLD_MAG: 0.04 } };
+
+  /* api: { rng, inflation(day), macro(day): MAG kurunun o günkü değişimi, season(day): mevsim id'si } */
   function create(api) {
     const rng = api.rng;
-    const state = { day: 0, prices: {}, history: {}, last: {}, news: [], past: [], portfolios: [], closed: [] };
+    const state = { day: 0, prices: {}, history: {}, last: {}, mid: {}, midNews: {}, news: [], past: [], portfolios: [], closed: [] };
     const bags = {}, told = {};
     let serial = 0;
 
@@ -141,11 +144,11 @@
 
     /* §4.1 */
     function dailyReturn(inst, impact, day) {
-      const infl = api.inflation(day);
+      const infl = api.inflation(day), season = api.season ? api.season(day) : null, push = (SEASON_LIFT[season] || {})[inst.id] || 0;
       if (inst.id === 'DEPOSIT') return inst.mu * infl;
-      const shock = (rng() * 2 - 1) * inst.sigma;
+      const shock = (rng() * 2 - 1) * inst.sigma * (season === 'DEVALUATION' && inst.id === 'CRYPTO_OBC' ? 2 : 1);
       const lift = inst.id === 'GOLD_MAG' ? (infl - 1) * 0.12 + api.macro(day) : 0;
-      let r = inst.mu * (inst.scaled ? infl : 1) + lift + impact + shock;
+      let r = inst.mu * (inst.scaled ? infl : 1) + lift + push + impact + shock;
       if (inst.id === 'CRYPTO_OBC' && rng() < 0.14) r = impact >= 0 && rng() < 0.48 ? 1.15 : -0.7;
       return clamp(r, -0.75, 1.35);
     }
@@ -161,9 +164,27 @@
       for (let d = 0; d <= HISTORY; d++) push(i.id, dailyReturn(i, 0, 1) * (i.id === 'DEPOSIT' ? 1 : 0.6));
     });
 
+    /* 12:30 tiki: son dakika haberinin yarısı ve biraz gürültü hemen fiyata girer; kapanış kalanını tamamlar */
+    function midday() {
+      INSTRUMENTS.forEach((i) => {
+        if (!i.sigma) return;
+        const flash = state.news.filter((n) => n.inst === i.id && n.kind === 'sondakika' && n.minute <= 750).reduce((t, n) => t + n.impact, 0) * 0.5;
+        const m = clamp(flash + (rng() * 2 - 1) * i.sigma * 0.25, -0.4, 0.4);
+        state.mid[i.id] = m;
+        state.midNews[i.id] = flash;
+        state.prices[i.id] = Math.max(0.5, Math.round(state.prices[i.id] * (1 + m) * 100) / 100);
+      });
+    }
+
     /* Dünün kapanışı: haberler gerçekleşir, portföyler işler, vadesi gelenler sonuçlanır */
     function close(day) {
-      INSTRUMENTS.forEach((i) => push(i.id, dailyReturn(i, impactOf(i.id), day)));
+      INSTRUMENTS.forEach((i) => {
+        const m = state.mid[i.id] || 0;
+        push(i.id, dailyReturn(i, impactOf(i.id) - (state.midNews[i.id] || 0), day));
+        state.last[i.id] = (1 + m) * (1 + state.last[i.id]) - 1;                 // günün tamamı
+      });
+      state.mid = {};
+      state.midNews = {};
       state.news.forEach((n) => { n.outcome = state.last[n.inst]; n.hit = Math.sign(n.outcome) === Math.sign(n.bias); });
       state.past = state.news.concat(state.past).slice(0, 24);
       state.portfolios.forEach((p) => {
@@ -201,7 +222,14 @@
     }
     /* outage: HATA 503'te yalnız sabah önbelleği görünür */
     const visible = (minute, outage) => state.news.filter((n) => n.minute <= (outage ? 540 : minute));
-    return { state, startDay, open, due, finish, visible, publish: (raw, minute) => publish(raw, 'sondakika', minute), returnOf: (id) => state.last[id] };
+    const dump = () => ({ state, bags, told, serial });
+    function load(d) {
+      Object.assign(state, d.state);
+      Object.assign(bags, d.bags);
+      Object.assign(told, d.told);
+      serial = d.serial;
+    }
+    return { state, dump, load, midday, startDay, open, due, finish, visible, publish: (raw, minute) => publish(raw, 'sondakika', minute), returnOf: (id) => state.last[id] };
   }
 
   FVD.Market = { create, settle, riskOf, overflowOf, byId, INSTRUMENTS, PROFILES, SOURCES, POOL, LOSS_LIMIT, STORM_OVERFLOW };

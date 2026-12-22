@@ -980,6 +980,7 @@
     insurance_hub(g) { for (let i = 0; i < 7; i++) g.r(8 - i, 2 + i, i * 2 + 1, 1, i % 2 ? IC.p : IC.pl); g.r(8, 1, 1, 13, IC.w); g.r(5, 13, 1, 2, IC.w); g.r(5, 14, 4, 1, IC.w); },
     tax_portal(g) { g.r(3, 1, 10, 13, IC.w); for (let x = 3; x < 13; x += 2) g.r(x, 14, 1, 1, IC.w); [3, 5, 7].forEach((y) => g.r(5, y, 6, 1, IC.d)); g.r(5, 9, 6, 1, IC.r); [4, 6, 7, 9, 11].forEach((x) => g.r(x, 11, 1, 2, IC.k)); },
     safe_vault_os(g) { g.r(1, 1, 14, 14, IC.d); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const c = [IC.g, IC.g, IC.y, IC.k, IC.g, IC.r, IC.y, IC.g, IC.k][y * 3 + x]; g.r(2 + x * 4 + (x > 0 ? 0 : 0), 2 + y * 4, 3, 3, c); g.p(4 + x * 4, 3 + y * 4, IC.w); } },
+    life_market(g) { for (let i = 0; i < 6; i++) g.r(8 - i - 1, 1 + i, 2 + i * 2, 1, IC.r); g.r(3, 7, 10, 7, IC.w); g.r(4, 8, 3, 3, IC.y); g.r(9, 9, 3, 5, IC.p); g.r(0, 14, 16, 1, IC.g); g.r(14, 8, 1, 6, '#8a5a34'); g.r(13, 6, 3, 3, IC.g); },
     career_hub(g) { g.r(4, 1, 8, 7, IC.y); g.r(2, 2, 2, 4, IC.y); g.r(12, 2, 2, 4, IC.y); g.r(5, 2, 1, 4, '#ffe9a8'); g.r(6, 8, 4, 2, IC.y); g.r(7, 10, 2, 2, IC.y); g.r(4, 12, 8, 2, IC.p); g.r(4, 14, 8, 1, IC.k); },
     os(g) { g.r(1, 1, 14, 11, IC.d); g.r(2, 2, 12, 9, IC.k); g.disc(8, 6, 3, IC.p); g.r(7, 6, 3, 2, IC.k); g.r(6, 3, 3, 1, IC.pl); g.r(6, 12, 4, 2, IC.d); g.r(4, 14, 8, 1, IC.w); },
     rules(g) { g.r(1, 3, 7, 10, IC.w); g.r(8, 3, 7, 10, '#c9cfdb'); g.r(7, 3, 2, 11, IC.p); [5, 7, 9].forEach((y) => { g.r(2, y, 4, 1, IC.d); g.r(10, y, 4, 1, '#6f7a90'); }); g.r(11, 2, 2, 5, IC.r); },
@@ -1020,6 +1021,49 @@
     const c = gridCanvas(g, 280, 40, 'queue-led');
     c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'GİŞE 404 — SIRA: ' + n);
     return c;
+  }
+  /* ================= v0.40: ev merdiveni ve ofis lüksleri ================= */
+  function home(level) {
+    const g = new Grid(44, 32), W = '#f3d77a', sky = ['#38342a', '#4b5a6b', '#5b7d95', '#7fb0c4', '#8c5bc2', '#45a0c0'][level], land = level === 5 ? '#2f6f9c' : '#5c7a48';
+    g.r(0, 0, 44, 32, sky); g.r(0, 24, 44, 8, level ? land : '#5a5542');
+    const win = (x, y, w, h) => { g.r(x, y, w, h, W); g.r(x, y, w, 1, INK); };
+    if (level === 0) { g.r(4, 2, 36, 18, '#6b4a3a'); g.r(4, 19, 36, 2, INK); win(14, 21, 16, 6); [17, 21, 25].forEach((x) => g.r(x, 21, 1, 6, INK)); g.r(7, 12, 6, 8, '#3a281d'); win(20, 6, 7, 6); win(30, 6, 7, 6); }
+    if (level === 1) { g.r(12, 3, 20, 24, '#c0a888'); g.r(12, 3, 20, 2, INK); [7, 14].forEach((y) => { win(15, y, 5, 4); win(24, y, 5, 4); }); g.r(19, 20, 6, 7, '#3a281d'); }
+    if (level === 2) { [[3, 6], [17, 2], [31, 6]].forEach((q) => { g.r(q[0], q[1], 11, 25 - q[1], '#d8d2c0'); g.r(q[0], q[1], 11, 2, '#6d4c93'); for (let y = q[1] + 4; y < 22; y += 5) { win(q[0] + 2, y, 3, 3); win(q[0] + 6, y, 3, 3); } }); g.r(0, 25, 44, 2, INK); g.r(19, 21, 7, 5, '#c33a30'); }
+    if (level >= 3 && level < 5) {
+      const big = level === 4;
+      for (let i = 0; i < 8; i++) g.r((big ? 6 : 10) + 7 - i, 4 + i, (big ? 18 : 10) + i * 2, 1, '#a8492a');
+      g.r(big ? 1 : 5, 12, big ? 28 : 20, 14, '#f1ead2'); win(big ? 4 : 8, 15, 5, 4); win(big ? 20 : 18, 15, 5, 4); g.r(big ? 12 : 13, 18, 5, 8, '#6b3a26');
+      if (big) { g.r(30, 22, 14, 10, '#2f6f9c'); g.r(32, 25, 6, 1, '#8cc6ff'); g.r(33, 20, 9, 2, '#e6eaf2'); g.r(37, 13, 1, 7, INK); g.r(38, 14, 4, 5, '#f1ead2'); }
+      else { for (let x = 27; x < 44; x += 3) g.r(x, 21, 2, 6, '#e6eaf2'); g.r(26, 23, 18, 1, '#e6eaf2'); g.disc(37, 15, 4, '#3f7a45'); g.r(36, 18, 2, 5, '#6b3a26'); }
+    }
+    if (level === 5) { for (let i = 0; i < 6; i++) g.r(8 - i, 20 + i, 28 + i * 2, 1, '#d9c07a'); g.disc(28, 23, 2, '#1e1b18'); g.r(26, 22, 5, 1, '#8c5bc2'); g.r(14, 11, 2, 11, '#6b3a26'); [[9, 9], [12, 7], [17, 8], [20, 10]].forEach((q) => g.line(15, 11, q[0], q[1], '#3f7a45', 2)); g.r(20, 15, 8, 6, '#f1ead2'); g.r(19, 13, 10, 2, '#a8492a'); win(23, 17, 3, 3); }
+    g.r(0, 0, 44, 1, INK); g.r(0, 31, 44, 1, INK); g.r(0, 0, 1, 32, INK); g.r(43, 0, 1, 32, INK);
+    return gridCanvas(g, 88, 64, 'home-art');
+  }
+  function neonSign() {
+    const g = new Grid(98, 21);
+    g.r(1, 1, 96, 19, '#1a1424'); g.r(3, 3, 92, 1, '#8c5bc2'); g.r(3, 17, 92, 1, '#8c5bc2'); g.r(3, 3, 1, 15, '#8c5bc2'); g.r(94, 3, 1, 15, '#8c5bc2');
+    ptext(g, 'ŞUBE #404', 10, 8, '#e8ccff', 1);
+    g.outline(INK);
+    return gridCanvas(g, 196, 42, 'neon-art');
+  }
+  function chair() {
+    const g = new Grid(44, 42), D = '#4a2417', M = '#6b3422', H = '#93503a';
+    g.r(8, 2, 28, 26, M); g.r(10, 1, 24, 2, H); g.r(8, 2, 2, 26, H); g.r(34, 3, 2, 25, D);
+    [[15, 8], [22, 8], [29, 8], [15, 15], [22, 15], [29, 15], [15, 22], [22, 22], [29, 22]].forEach((q) => { g.p(q[0], q[1], '#d8a23a'); g.p(q[0] + 1, q[1] + 1, D); });
+    g.r(2, 18, 7, 4, H); g.r(35, 18, 7, 4, H); g.r(4, 22, 3, 10, D); g.r(37, 22, 3, 10, D); g.r(5, 28, 34, 6, M); g.r(5, 28, 34, 1, H); g.r(20, 34, 4, 5, '#8f96a3'); g.r(12, 39, 20, 2, '#33363c');
+    g.outline(INK);
+    return gridCanvas(g, 88, 84, 'item-art');
+  }
+  function espresso() {
+    const g = new Grid(46, 42);
+    g.r(4, 4, 38, 10, '#c33a30'); g.r(4, 4, 38, 1, '#ff9a8f'); g.r(6, 14, 10, 20, '#8f96a3'); g.r(6, 14, 2, 20, '#d8dbd0'); g.r(16, 14, 24, 14, '#33363c'); g.r(4, 34, 38, 5, '#8f96a3'); g.r(4, 34, 38, 1, '#e6eaf2');
+    g.r(22, 14, 10, 4, '#d8dbd0'); g.r(18, 16, 5, 2, '#3a281d'); g.r(25, 18, 1, 6, '#5b3a22'); g.r(29, 18, 1, 6, '#5b3a22'); g.r(23, 27, 9, 7, '#f1ead2'); g.r(32, 28, 2, 4, '#f1ead2'); g.r(24, 28, 7, 1, '#5b3a22');
+    g.disc(11, 9, 2, '#e4dbbe'); g.p(11, 8, INK); g.r(18, 7, 14, 3, '#2fa84f'); g.r(23, 7, 5, 3, '#f1ead2'); g.r(28, 7, 4, 3, '#c33a30');
+    [[25, 1], [29, 0], [27, 2]].forEach((q) => g.p(q[0], q[1], '#e6eaf2'));
+    g.outline(INK);
+    return gridCanvas(g, 92, 84, 'item-art');
   }
   function bell() {
     const g = new Grid(32, 23);
@@ -1272,5 +1316,5 @@
   installTextures();
   FVD.Art = { portrait, signature, idCard, slip, banknote, robberyNote, stampMark, stampTool, boothScene, faxHeader, logo,
     glassCrack, slipper, qrCode, incomeDoc, bill, keyCard, declaration, pc, icon,
-    queueLed, bell, deskItem, ticket, bundle, money, preloaded, pile, paperBag, tapeRoll, cashBag, goblinFx, vaultScene, counterMachine };
+    home, neonSign, chair, espresso, queueLed, bell, deskItem, ticket, bundle, money, preloaded, pile, paperBag, tapeRoll, cashBag, goblinFx, vaultScene, counterMachine };
 })();

@@ -502,3 +502,16 @@ Art ekleri: yukarıdakiler + `goblinFx() bell() queueLed(no)`.
 - **Vergi:** makbuz tutarı `bill.total` değilse `tahsilat` ihtarı. **Kasa:** `safe.boxes` 4×4, koşu boyunca kalıcı.
 - **Kariyer (`js/career.js`):** `localStorage['mor-obruk-kariyer']`, 12 rozet. Motora `store` seçeneğiyle verilir.
 - **Mağaza:** 8 yükseltme (`hizliSayac`, `ciftMuhur` eklendi).
+
+## 31. v0.40: kişisel ekonomi, mevsimler, eğitim, gazete, kayıt (`OBRUK_OS_V3_ENDGAME_SPEC.md` §1.1, §2, §3, §4)
+
+**Yeni dosyalar:** `js/lifeMarket.js` (ev kademeleri ve lüks verisi), `js/portfolio.js` (`FVD.Portfolio`), `js/newspaper.js` (`FVD.Newspaper`), `js/saveManager.js` (`FVD.SaveManager`): DOM'suz, career.js'ten önce yüklenir. `js/osApps3.js` (v3 uygulamaları) obrukOS.js'ten önce, `js/tutorial.js` main.js'ten önce. Görünüm `css/v3.css`.
+
+- **Mevsimler (`finance.js`):** `seasonOf(day)` saf fonksiyondur; 4. günden başlar, 3 günde bir döner: HOLIDAY_RUSH, BACK_TO_SCHOOL, DEVALUATION, TAX_MONTH. Sıra, 5/10/15. günlere denk gelsin diye seçildi. `inflation(day)` devalüasyonda ×1,18. Kur, devalüasyonun her günü kalıcı %5 artar. `rules.dtiLimit` okul döneminde 0,38; `Content.dtiLimit(customer, rules)` senaryolu müşteride 0,55 döner.
+- **Cover:** gider `inflation(day)`, taban maaş `salaryCover(day) = 1 + (inflation - 1) * 0.95` ile çarpılır.
+- **Şahsi portföy (`engine.personal`, `engine.trade`):** fiyat `market.state.prices`. `market.midday()` 12:30'da son dakika haberinin yarısını ve küçük gürültüyü fiyata işler; kapanış kalanını tamamlar, `last` günün tamamıdır. Emirler sabah (`morning`) ve 12:30'da bakılır. Akşam bakiye eksiye düşerse iflastan önce portföy bozdurulur (`cover`).
+- **Ev:** kademe 1+ olunca giderlerdeki “Kira” yerine “Ev bakımı” yazılır. Avantajlar birikir. 0. kademede günün kirası geçerlidir.
+- **Burak kıskançlığı:** `story.burakEnvyDay`, senaryo `burak_envy`. `RETURNS` artık dizidir; `late: true` olan gün geçse de gelir.
+- **Kayıt:** `engine.snapshot()` yalnız `brief` evresinde çalışır, sabahın görüntüsüdür; `restore(data)` eksik alanları varsayılanla doldurur. Yeni durum alanı eklemek için `state` başlangıcına yazmak yeter. Koşu bitince otomatik kayıt silinir, slotlar kalır. Kariyer artık `obruk_meta.career` içindedir; eski `mor-obruk-kariyer` ilk açılışta taşınır.
+- **Eğitim:** `tutorial.event(tip, veri)` motor olaylarını dinler, `frame()` halkayı yerleştirir. İlk müşteri `world.tutorial` ile gelir: temiz, 20.000 OBD, sabrı azalmaz.
+- **Olaylar:** `PERSONAL_ORDER_FILLED`, `LIFE_TIER_UPGRADED`, `SEASON_CHANGED`, `GAME_SAVED`, `marketTick`, `luxury`, `sip`.

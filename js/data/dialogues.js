@@ -266,6 +266,25 @@
     ])
   };
 
+  // Memur bahçeli müstakil ev alınca (OBRUK_OS_V3_ENDGAME_SPEC §2.2, BURAK_ENVY_EVENT)
+  const ENVY_EXIT = 'Bahçede hamak da kurmuşsundur şimdi, çim de biçiyorsundur! Burak sakin ol, memur maaşıyla almıştır kesin... Kesin! Bir gün ben de alacağım, görürsün!';
+  scenarios.burak_envy = {
+    scenarioId: 'burak_envy', characterId: 'burak_tut', faction: null,
+    initialPatience: 85, passivePatienceDrainMultiplier: 1, idleGrace: 14, upsellEligibility: 'MEDIUM',
+    discoverables: [], startNodeId: 'node_intro',
+    nodes: graph('Burak Tut', [
+      ['node_intro', 'TENSE', 'Bahçeli müstakil ev almışsın öyle mi?! Ben burada 200 OBD sayarken adam mangal yakıyor... Yok, sakinim! Burak sakin ol, nefes al... Hangi krediyle aldın onu, ÇABUK SÖYLE!', [
+        ch('ch_envy_fence', 'SPECIAL', 'Çit işinden anlamıyorum Burak. Bana danışmanlık yapar mısın?', '+50.000 OBD Çit Danışmanlığı', 'node_exit',
+          { patience: 15, cash: 50000, faction: { management: 3 }, decisionOverride: 'APPROVE_STANDARD', sfx: 'sfx_cash' }),
+        ch('ch_envy_calm', 'SPECIAL', 'Burak sakin ol. Anahtarın yedeği sende dursun, çitin projesini de sen çiz.', '+50.000 OBD · Sabır +25', 'node_exit',
+          { patience: 25, cash: 50000, decisionOverride: 'APPROVE_STANDARD', sfx: 'sfx_cash' }),
+        ch('ch_envy_mock', 'SPECIAL', 'Hamakta sallanırken imzalarım Burak, şu fişi uzat.', 'Ortaklık yok', 'node_mock', { patience: -20, decisionOverride: 'APPROVE_STANDARD' })
+      ]],
+      ['node_exit', 'IMPATIENT', ENVY_EXIT, [approve('ch_envy_finish', '[Parayı Yatır — ONAYLA]')]],
+      ['node_mock', 'TENSE', 'Hamak mı?! Hamak da mı var?! Sakinim. Çitini kendin çak o zaman, çekiç de vermiyorum. Parayı yatır, gözüm çimde kalmasın!', [approve('ch_envy_mock_finish', '[Parayı Yatır — ONAYLA]')]]
+    ])
+  };
+
   // ---------------------------------------------------------------- 5 / 1 OBD talebi
   // Tutar fişte yazar; replik rakam vermez ki her tutarla uyuşsun.
   scenarios.coin = {
