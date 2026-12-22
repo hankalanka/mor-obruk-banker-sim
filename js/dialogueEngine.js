@@ -5,6 +5,7 @@
 
   const MAX_CHOICES = 4;
   const DRAIN_EVERY = 2, DRAIN_AMOUNT = 4, DEFAULT_GRACE = 12;
+  const FOLLOW_AFTER = 4.2;                    // selamdan sonra asıl isteğin söylenmesi (sn)
   const OFFER_TYPES = ['COUNTER', 'UPSELL'];
   const moodOf = p => (p >= 75 ? 'CALM' : p >= 40 ? 'IMPATIENT' : p >= 15 ? 'TENSE' : 'EXPLODE');
 
@@ -16,11 +17,12 @@
     const s = {
       active: false, customer: null, scenario: null, node: null, closed: true, patience: 100, mood: 'CALM',
       used: new Set(), dialogueFlags: new Set(), override: null, frozen: false, idle: 0, drain: 0, drainMul: 1,
-      haggle: null, upsellLocked: false, slaps: 0, warned: null, acceptBonus: 0, spoken: null
+      haggle: null, upsellLocked: false, slaps: 0, warned: null, acceptBonus: 0, spoken: null, follow: null, followIn: 0
     };
 
     const pick = list => (Array.isArray(list) && list.length ? list[Math.floor(host.rng() * list.length)] : '');
-    const tpl = name => pick(data().templates[name]);
+    // Kadrodan gelen müşteri kendi sesiyle konuşur; özel karakterler ortak kalıpları kullanır
+    const tpl = (name, more) => (s.customer && s.customer.talk && s.customer.talk(name, more)) || pick(data().templates[name]);
     const num = n => FVD.Content.formatTL(n).replace(/\s*OBD$/, '');
     const fill = (text, v) => String(text).replace(/\{(\w+)\}/g, (m, k) => (v && v[k] != null ? v[k] : m)).replace(/OBD OBD/g, 'OBD');
 
@@ -41,7 +43,7 @@
       const o = options || {};
       Object.assign(s, {
         active: true, customer, node: null, closed: true, used: new Set(), dialogueFlags: new Set(), override: null,
-        frozen: !!customer.robberyNote, idle: 0, drain: 0, haggle: null, upsellLocked: false, slaps: 0, warned: null, mood: '', acceptBonus: 0, spoken: null
+        frozen: !!customer.robberyNote, idle: 0, drain: 0, haggle: null, upsellLocked: false, slaps: 0, warned: null, mood: '', acceptBonus: 0, spoken: null, follow: customer.business || null, followIn: FOLLOW_AFTER
       });
       s.scenario = customer.scenarioId ? data().scenarios[customer.scenarioId] || null : null;
       const base = s.scenario && s.scenario.initialPatience != null ? s.scenario.initialPatience : customer.initialPatience || 75;
@@ -59,7 +61,7 @@
       s.closed = false;
       if (node.mood === 'EXPLODE') { s.frozen = true; setPatience(0); }
       if (node.sfx) host.sfx(node.sfx);
-      say(node.text, s.customer.name);
+      say(nodeId === s.scenario.startNodeId && s.customer.opening ? s.customer.opening : node.text, s.customer.name);
     }
 
     /* ---------- seçenekler ---------- */
@@ -117,6 +119,13 @@
           if (st.show) add(ch.id, ch.category, ch.label, ch.hintTag, st.locked);
         });
       }
+      const invest = s.customer.invest;
+      if (free && invest) {
+        if (!s.used.has('risk')) add('risk', 'PROBE', 'Risk tercihiniz nedir? Kırmızı ekran görünce ne yaparsınız?', 'RİSK PROFİLİ');
+        if (!s.used.has('term')) add('term', 'PROBE', 'Bu para ne kadar dursun, ne zaman dönersiniz?', 'VADE');
+      }
+      const cover = host.policy();
+      if (free && cover) add('policy', 'UPSELL', 'Yanına ' + cover.name + ' ekleyelim mi? Prim ' + cover.premium + ' OBD.', 'SİGORTA');
       if (free && isCredit()) {
         if (!s.scenario && !s.used.has('purpose')) add('purpose', 'PROBE', 'Bu parayı tam olarak ne için kullanacaksınız?', 'İstihbarat');
         if (!s.scenario && !s.used.has('income')) add('income', 'PROBE', 'Geliriniz bu takside yetecek mi, planınız ne?', 'İstihbarat');
@@ -134,6 +143,7 @@
       const option = choices().find(c => c.id === id);
       if (!option || option.locked) return false;
       s.idle = 0;
+      s.follow = null;
       s.used.add(id);
       if (builtin[id]) builtin[id]();
       else scripted(s.node.choices.find(c => c.id === id));
@@ -172,10 +182,9 @@
     const builtin = {
       purpose() {
         const purpose = s.customer.slip.purpose || '';
-        const pool = data().templates.purposeAnswer;
-        const text = Array.isArray(pool) ? pick(pool) : pool[purpose] ? (Array.isArray(pool[purpose]) ? pick(pool[purpose]) : pool[purpose]) : 'Fişte yazıyor ya: ' + purpose + '.';
+        const f = s.customer.file, text = pick(data().templates[f.isFraudROI ? 'purposeBad' : f.roiRisk < 0 ? 'purposeGood' : 'purposeAnswer']);
         say(fill(text, { amac: purpose }));
-        host.effect({ reveals: { explanation: 'Amaç: ' + purpose } });
+        host.effect({ reveals: Object.assign({ explanation: 'Amaç: ' + purpose }, s.customer.file.isFraudROI ? { roi: 'BATIK' } : s.customer.file.roiRisk < 0 ? { roi: 'SAGLAM' } : null) });
       },
       income() {
         const text = tpl('incomeAnswer');
@@ -212,6 +221,22 @@
       bribe_take() { host.answerBribe(true); },
       bribe_push() { host.answerBribe(false); },
       offer: present,
+      risk() {
+        const inv = s.customer.invest;
+        say(pick(FVD.Market.PROFILES[inv.profile].answers));
+        host.effect({ reveals: { riskProfile: inv.profile } });
+      },
+      term() {
+        const days = s.customer.invest.days;
+        say(days === 1 ? 'Yarın gelirim. Uyuyamazsam daha da erken.' : 'İki gün dursun. Üçüncü gün sabrım yok.');
+        host.effect({ reveals: { maturity: days } });
+      },
+      policy() {
+        s.used.delete('policy');
+        const taken = host.answerPolicy(s.patience);
+        say(tpl(taken ? 'policyAccept' : 'policyReject') || tpl(taken ? 'upsellAccept' : 'upsellReject'));
+        if (taken) setPatience(s.patience + 5); else hurt(12);
+      },
       haggle_meet() {
         const h = s.haggle;
         s.haggle = null;
@@ -235,11 +260,13 @@
       istenen: num(s.customer.requestedAmount), onerilen: num(p.amount), vade: p.termMonths, taksit: num(p.monthlyPayment),
       urun: (p.packages || []).map(id => F.PACKAGES.find(x => x.id === id).name).join(' ve ') || 'ek limit'
     });
+    // Repliğin sunulan teklife uyması için
+    const traits = p => ({ longer: p.termMonths > s.customer.requestedTerm, policy: (p.packages || []).includes('INSURANCE') || (p.policies || []).length > 0, card: (p.packages || []).includes('PLATINUM_CARD') });
     function accept() {
       const p = host.code().payload;
       host.acceptOffer();
       setPatience(s.patience + 15);
-      say(fill(tpl(host.code().type === 'UPSELL' ? 'upsellAccept' : 'counterAccept'), vars(p)));
+      say(fill(tpl(host.code().type === 'UPSELL' ? 'upsellAccept' : 'counterAccept', traits(p)), vars(p)));
     }
     function refuse(anger) {
       const p = host.code().payload;
@@ -256,7 +283,7 @@
         if (host.rng() < chance) return accept();
         s.upsellLocked = true;
         host.refuseOffer('Upsell geri tepti');
-        say(fill(tpl('upsellReject'), vars(p)));
+        say(fill(tpl('upsellReject', traits(p)), vars(p)));
         return hurt(35);
       }
       const chance = F.clamp(p.acceptChance * F.counterMood(s.patience) + s.acceptBonus, 0.05, 0.98);
@@ -315,6 +342,7 @@
     function touch() { s.idle = 0; }
     function tick(dt) {
       if (!s.active || s.frozen) return;
+      if (s.follow && (s.followIn -= dt) <= 0) { const text = s.follow; s.follow = null; say(text); }
       s.idle += dt;
       const grace = s.scenario && s.scenario.idleGrace || DEFAULT_GRACE;
       if (s.idle < grace) { s.drain = 0; return; }

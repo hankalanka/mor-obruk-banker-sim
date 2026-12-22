@@ -1,7 +1,7 @@
 # Mor Obruk Bankası — Oyun Tasarım Dokümanı (GDD)
 
-> **Belge Sürümü:** GDD v3.1 · **Oyun Sürümü (Canlı Build):** `v0.18`
-> **Tamamlayıcı Şartnameler:** `OBRUK_OS_SPEC.md` (10 uygulamalı çok pencereli OS) · `DIALOGUE_DESIGN.md` (dallanan diyalog, karşı teklif, upsell & JSON şeması) · `VAULT_AND_HUD_SPEC.md` (diegetik HUD, sıra yürüyüşü, 200 OBD desteleri, arka kasa & goblin Burhi)
+> **Belge Sürümü:** GDD v3.2 · **Oyun Sürümü (Canlı Build):** `v0.28`
+> **Tamamlayıcı Şartnameler:** `OBRUK_OS_SPEC.md` (çekirdek OS) · `OBRUK_OS_V2_APPS.md` (6 yeni uygulama: Borsa/Yatırım, Haber, Sigorta, Vergi, Kasa, Kariyer + `CAST_CATALOG`) · `DIALOGUE_DESIGN.md` (özel karakter dallanmaları) · `CUSTOMER_DIALOGUES_1000.md` (15 el yapımı müşteri + **1.050** genel diyalog) · `VAULT_AND_HUD_SPEC.md` (diegetik HUD, `200 OBD` desteleri, arka kasa & goblin Burhi)
 > **Hedef Kullanım:** Tasarım referansı ve Claude Code / AI destekli aşamalı geliştirme şartnamesi.
 
 ---
@@ -18,11 +18,14 @@
 | **Atmosfer & Ton** | Modern günümüz bankacılığının kurumsal stresi + distopik bürokrasi + tanıdık kara mizah/satir |
 | **Oyuncu Rolü** | Kademeli olarak yeni işlemler ve yetkiler açılan **Hibrit Şube Memuru** |
 | **Ana Mod (MVP & v1.0)** | **Sonsuz / Roguelike Döngü** (artan enflasyon, biriken genelgeler, rekor gün hedefi) |
-| **Canlı Oyun Versiyonu** | **`v0.18`** *(Küçük güncelleme `+0.01` · Orta-büyük güncelleme `+0.10` · Büyük sürüm `+1.00`)* |
+| **Canlı Oyun Versiyonu** | **`v0.28`** *(Küçük güncelleme `+0.01` / `+0.001` → yerel commit · Orta-büyük `+0.10` / Büyük `+1.00` → GitHub push & tag)* |
+| **GitHub Deposu (Private)** | `hankalanka/mor-obruk-banker-sim` (`All Rights Reserved`) |
 
-### Versiyonlama Standardı (`GAME_VERSION`)
-- Oyunun tek merkezî sürüm sabiti (`GAME_VERSION = 'v0.18'`) bulunur.
-- **Artış Kuralı:** Küçük yama / karakter / ayar eklemeleri **`+0.01`**, orta-büyük sistem güncellemeleri (ör. yeni ekran, yeni bankacılık işlemi, büyük HUD revizyonu) **`+0.10`**, büyük sürüm/kampanya çıkışları **`+1.00`** artar.
+### Versiyonlama Standardı (`GAME_VERSION`) ve GitHub Push Politikası
+- Oyunun tek merkezî sürüm sabiti (`GAME_VERSION = 'v0.28'`) bulunur.
+- **Artış & Push Kuralı:**
+  - **`+0.001` (mikro hata düzeltmesi) & `+0.01` (küçük yama / karakter / ayar):** Yalnızca **yerelde `git commit`** — GitHub'a **push edilmez** (sonraki `+0.10` sürümünde toplu pushlanır).
+  - **`+0.10` (orta-büyük sistem güncellemesi) & `+1.00` (büyük sürüm / kampanya):** `git commit` + `git tag` + GitHub'a (`origin main` ve tag) **push edilir**.
 - **Görünürlük:** Ana Menü sağ alt köşe, Gişe ekranında zarif/küçük köşe etiketi ve **`ObrukOS`** masaüstü filigranı + Başlat menüsü altında gösterilir.
 
 ### Vizyon Cümlesi (Elevator Pitch)
@@ -290,6 +293,8 @@ Harici kütüphane/bundler bağımlılığı olmadan (veya seçilecek motora kol
 | `OBRUK_OS_SPEC.md` / `DIALOGUE_DESIGN.md` / `VAULT_AND_HUD_SPEC.md` | Alt ajanlar ve iterasyonlarla oluşturulan detaylı teknik ve anlatı şartnameleri. |
 | `assets/references/` | Onaylanan karakter referansları: `jahrein.jpg`, `burhi.jpg`, `swaggybark_normal.jpg`, `swaggybark_fakir.jpg`, `alper_caglar.jpg`, `burak_tut.jpg`, `erlik.jpg` (kimlik için `FRONT`, gişe için `3/4` kırpılarak `assets/portraits/` altına alınır; `erlik.jpg`'deki sağ üst `<` kırpılır). |
 | `assets/currency/` | Onaylanan **Obruk Doları (`OBD`)** banknot ve 100'lük deste görselleri: `notes_sheet.jpg` (`10, 20, 50, 100, 200 OBD` tekli sayfa) ve `bundle_10.jpg` .. `bundle_200.jpg` (koyu arka plan kırpılıp şeffaf PNG'ye dönüştürülür). |
+| `assets/cast/` | Rastgele yüz üreteci yerine kullanılan **el yapımı 3-açılı müşteri portreleri** (`cast_01_bay_samsa.jpg` .. `cast_15_boyunluklu_genc.jpg`, yeni partiler eklendikçe `CAST_CATALOG`'a tek satırla dahil olur). |
+| `OBRUK_OS_V2_APPS.md` / `CUSTOMER_DIALOGUES_1000.md` | 6 yeni `ObrukOS` uygulaması (`ObrukBorsa & Yatırım`, `ObrukHaber`, `Sigorta`, `Vergi`, `Kiralık Kasa`, `Kariyer`), `CAST_CATALOG` mimarisi ve 7 özel karakter hariç **1.050 genel + 90 imza = 1.140 benzersiz Türkçe diyalog**. |
 
 ### 10.2 Aşamalı Geliştirme Planı (Claude İçin Fazlar)
 
@@ -311,6 +316,9 @@ Harici kütüphane/bundler bağımlılığı olmadan (veya seçilecek motora kol
    - Alt renkli buton şeridi ve boş `"GİŞE BOŞ"` kutusunun kaldırılması; büyütülmüş gişe penceresi, sağ açılır damga çekmecesi, LED sıra panosu ve soldan yürüyerek giriş animasyonu.
    - `200 OBD` max kupür, 100'lük sabit desteler, `%2` nadir `5/1 OBD` olayı ve **`S`** tuşuyla **Arka Kasa & Para Sayma Odası** (`js/vaultRoom.js`) + **Pro Para Sayma Makinesi** yükseltmesi.
    - Arka kasa gerilim tepkileri (**Burhi Goblin Modu**, **Alper Çağlar** bağırma, **Jahrein** sıra öfkesi & cam vurma, **Swaggybark** sabırsızlık) ve yeni karakter **Burak Tut (`"Burak Sakin Ol"`)**.
+3. **Faz 3 — `ObrukOS v2.0` (16 Uygulama), El Yapımı Müşteri Havuzu & 1.050+ Diyalog (`+0.10` GitHub Push Sürümü):**
+   - `OBRUK_OS_V2_APPS.md` uyarınca **`ObrukBorsa & Yatırım Yönetimi`** (`invest_desk` + ertesi gün kâr/şube basma geri dönüşü), **`ObrukHaber`**, **`Sigorta Stüdyosu`**, **`Vergi & Fatura Portalı`**, **`Kiralık Kasa & Envanter`** ve **`Kariyer & Rozetler`** eklenmesi.
+   - Rastgele yüzlerin kaldırılıp `assets/cast/` içindeki 15 el yapımı müşteri portresinin (`CAST_CATALOG` + `shuffle-bag`) ve `CUSTOMER_DIALOGUES_1000.md` (**1.050 genel + 90 imza replik**) bankasının entegre edilmesi.
 3. **Faz 3 — Tam Sonsuz Roguelike (7 İşlem + Krizler):**
    - Döviz (Gün 3), Çek/Senet (Gün 5), Fatura/Vergi (Gün 7), Kiralık Kasa (Gün 9) ve Borç Yapılandırma (Gün 11+) işlemlerinin eklenmesi.
    - Hesap makinesi aracı, enflasyon çarpanı, elektrik kesintisi / sistem çökmesi / ani müfettiş baskını olayları, tekrarlayan müdavimler ve `localStorage` ile en yüksek gün/skor kaydı.

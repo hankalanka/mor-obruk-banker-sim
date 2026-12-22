@@ -485,3 +485,20 @@ Art ekleri: yukarıdakiler + `goblinFx() bell() queueLed(no)`.
 - **Kısmi sahte (DD §3.9):** UV ya da Pro makine → `customer.partial = { total, fake, real, answer }`, `FLAG_PARTIAL_COUNTERFEIT`, şık `partial`. Cevap %65 `durust` (fiş düzelir, sahteye el konur, ONAYLA'da +`cleanBonus`), %20 `vazgecti` (REDDET), %15 `dolandirici` (zarf; GÜVENLİK `fraudReward`, zarfla onay +30 denetim riski). Paranın tamamı sahteyse şık çıkmaz. Standart makine sahteyi bildirmez.
 - **Damga:** `holdStamp(kind)` imlece takar; yalnız `.doc-slip` (soygunda not) işlemi bitirir. Masaya basış `.desk-ink` bırakır (gün boyu, en çok 12), başka belgeye basış iz bırakır. Sağ tık, ESC, aynı tuş ya da kasa/ObrukOS'a geçiş damgayı bırakır. Motor engellerse mürekkep değmez, damga elde kalır.
 - **Diyalogla verilen karar** artık kendiliğinden damgalanmaz: `engine.spoken()` ('onay' | 'red'), `spoken` olayı, karşı damga kilitli; geriye yalnız damga kaldıysa sabır donar. Onay sözü tutulmadan müşteri giderse diyalogdan kazanılan para geri alınır.
+
+## 30. v0.38: ObrukOS v2.0, el yapımı kadro, diyalog bankası (`OBRUK_OS_V2_APPS.md`)
+
+**Script sırası:** finance, art, audio, data/dialogues, data/castPool, data/customerDialogues, customerPool, market, bankOps, career, content, dialogueEngine, osLogic, vaultRoom, engine, windowManager, osApps2, obrukOS, main. DOM'a yalnız art, audio, windowManager, osApps2, obrukOS, main ve `VaultRoom` dokunur.
+
+- **Kadro (`js/data/castPool.js`):** `FVD.CAST_CATALOG`. Yeni karakter: jpg'yi `assets/cast/src/<id>.jpg` olarak koy, `node tools/crop-cast.js <id>`, kataloğa tek obje. Portre yolları id'den türer. İsteğe bağlı alanlar: `islemTypes`, `noTie`, `short`. Kırpma ayarı `tools/crop-cast.json` (özel ayar gerekirse id ile).
+- **Etiketler:** `visualTags` değiştirilmez. Kıyafet genelgesi kurala uyan kişiyi seçer; KRAVAT gününde kravatsız temiz müşteri `look.rentTie` ile kiralık kravat takar (portrenin üstüne ayrı çizilir). Uygun yüz kalmadıysa müşteri krediye değil nakit işine gelir.
+- **Torbalar (`js/customerPool.js`, `engine.pool`):** koşu boyunca yaşar. Yüz torbası bitmeden tekrar yok, tur sınırında en az 8 kişi ara. Replik torbası kategori başınadır; `RULES` işlemle çelişen repliği eler, `ADAPT` ve `withLoan` tutarı fişe uydurur (banka metni değişmez). Söz %35 imza (o turda söylenmediyse), %65 banka. Replik istendiğinde çekilir (`customer.talk`, `customer.replies`).
+- **Banka (`js/data/customerDialogues.js`):** `node tools/import-dialogues.js` üretir ve imza repliklerini katalogla karşılaştırır. `CEK_VE_SENET` hazır bekler: çek işlemi oyunda henüz yok.
+- **Konuşma:** `customer.greeting` selam, `customer.business` 4,2 sn sonra gelen asıl istek.
+- **Yeni işlem türleri:** `yatirim` (gün 2, `customer.invest = { profile, days, cash }`), `donus` (vade ziyareti, `customer.portfolio`), `vergi` (gün 5, `customer.bill`), `kasa` (gün 6, `customer.box`), sıradan `yapilandirma` (gün 7). Kodlar: `INVEST` OBR-YAT, `TAX` OBR-VER, `SAFE` OBR-KAS; yapılandırma artık OBR-KRD.
+- **Borsa (`js/market.js`, `engine.market`):** gün başında dünün kapanışı işlenir, vadesi gelenler sonuçlanır (`settle`). Şube baskını §4.2 formülüne göredir: zarar > %15 ve risk aşımı ≥ 20. Baskının ihtarı ve tazminatı müşteri gişeden ayrılınca kesilir. Dönenler sıranın önüne, birer atlayarak girer; yetişmezse ertesi gün gelir. Açık portföyü olan yüz sıraya girmez.
+- **Haber:** `impact` gerçek etkidir (oyuncuya sızmaz), `trust` yalnız VIP Terminal'de görünür. Alper ya da Alpcan geri çevrilirse son dakika haberi düşer.
+- **Poliçe:** `os.createPolicy(id, attach)`. Karşı teklif ve upsell'e gömülürse tek cevap, ötekilerde gişede ayrı soru. Aynı müşteriye aynı poliçe bir kez.
+- **Vergi:** makbuz tutarı `bill.total` değilse `tahsilat` ihtarı. **Kasa:** `safe.boxes` 4×4, koşu boyunca kalıcı.
+- **Kariyer (`js/career.js`):** `localStorage['mor-obruk-kariyer']`, 12 rozet. Motora `store` seçeneğiyle verilir.
+- **Mağaza:** 8 yükseltme (`hizliSayac`, `ciftMuhur` eklendi).

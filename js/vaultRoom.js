@@ -6,9 +6,9 @@
   const FVD = (globalThis.FVD = globalThis.FVD || {});
 
   const DENOMS = [200, 100, 50, 20, 10], BUNDLE = 100;
-  const STOCK = { b: { 200: 7, 100: 5, 50: 5, 20: 5, 10: 5 }, s: { 200: 40, 100: 40, 50: 40, 20: 40, 10: 40 } };
+  const STOCK = { b: { 200: 8, 100: 5, 50: 5, 20: 5, 10: 5 }, s: { 200: 40, 100: 40, 50: 40, 20: 40, 10: 40 } };
   const LOW = { b: 3, s: 12 };                 // altına düşen göz, yeni müşteride tazelenir
-  const LOW_200 = 6;                           // en büyük talep 130.000
+  const LOW_200 = 7;                           // en büyük talep 140.000
   const COUNT_SECONDS = 1.5, PRO_FACTOR = 0.5, JAM_CHANCE = 0.15, JAM_CLICKS = 3, FAKE_SECONDS = 1.1, MAX_RIPS = 8;
 
   const worth = list => list.reduce((t, i) => t + i.d * i.n, 0);
@@ -25,7 +25,7 @@
     let jamAt = null, nextId = 1, laid = false, rips = 0;
 
     const change = () => api.emit('vault', state);
-    const deposit = () => { const c = api.customer(); return c && c.slip && c.slip.type === 'yatirma' ? c.notes : null; };
+    const deposit = () => { const c = api.customer(); return c && c.slip && (c.slip.type === 'yatirma' || (c.invest && c.invest.cash)) ? c.notes : null; };
     const busy = () => state.machine === 'running' || state.machine === 'jam' || state.machine === 'fake';
     const find = id => state.items.find(i => i.id === id) || null;
     const remove = it => { state.items = state.items.filter(i => i !== it); };
@@ -163,7 +163,7 @@
         return;
       }
       if (state.machine !== 'running') return;
-      state.progress += dt / (COUNT_SECONDS * (api.pro() ? PRO_FACTOR : 1));
+      state.progress += dt / (COUNT_SECONDS * (api.pro() || (api.quick && api.quick()) ? PRO_FACTOR : 1));
       if (jamAt != null && state.progress >= jamAt) {
         jamAt = null;
         state.machine = 'jam';

@@ -26,6 +26,17 @@
     { id: 'SAHTE_DOVIZ', name: 'Sahte döviz (UV tespiti)', codes: ['SAHTE_PARA'] }
   ];
 
+  // Yatırım, vergi ve kasa işlemlerinin gerekçeleri
+  const OP_REASONS = [
+    { id: 'BAKIYE', name: 'Yetersiz bakiye', codes: ['BAKIYE'] },
+    { id: 'SAHTE_NAKIT', name: 'Sahte ya da eksik nakit', codes: ['SAHTE_PARA', 'EKSIK'] },
+    { id: 'FATURA', name: 'Sahte fatura / yanlış abone', codes: ['SAHTE_FATURA', 'ABONE'] },
+    { id: 'ANAHTAR', name: 'Anahtar seri no uyuşmuyor', codes: ['ANAHTAR'] },
+    { id: 'KASA', name: 'Kasa borçlu ya da mühürlü', codes: ['KASA_BORC', 'MUHUR'] },
+    { id: 'YASAK', name: 'Beyan dışı / yasaklı eşya', codes: ['YASAK'] }
+  ];
+  const reason = id => REASONS.concat(FX_REASONS, OP_REASONS).find(r => r.id === id) || null;
+
   const inflation = day => (day <= 3 ? 1 : day <= 6 ? 1.25 : day <= 9 ? 1.55 : 1.55 + 0.25 * Math.ceil((day - 9) / 3));
   const monthlyRate = day => 0.032 * Math.min(2, inflation(day));
 
@@ -83,7 +94,7 @@
   }
 
   FVD.Finance = {
-    TERM_MIN, TERM_MAX, PACKAGES, REASONS, FX_REASONS, FX_TOLERANCE: 0.02,
+    TERM_MIN, TERM_MAX, PACKAGES, REASONS, FX_REASONS, OP_REASONS, reason, FX_TOLERANCE: 0.02,
     clamp, inflation, monthlyRate, payment, dti, safeLimit, basePD, assess,
     counterChance, upsellChance, eligibility, counterMood, upsellMood, counterBonus, upsellBonus
   };

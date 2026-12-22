@@ -401,8 +401,36 @@
   }
 
   const SPRITES = ['jahrein', 'burhi', 'swaggybark_normal', 'swaggybark_fakir', 'alper_caglar', 'burak_tut'];
+  /* El yapımı kadro: kimlikte önden, gişede 3/4. Çerçevenin üst boşluğu kırpılmaz; kısa boylu olan tezgâhın ardından ancak görünür. */
+  function castPortrait(cast, look, isId) {
+    const img = document.createElement('img');
+    img.className = 'px sprite portrait' + (isId ? ' portrait-id' : '');
+    img.draggable = false;
+    img.alt = '';
+    img.src = isId ? cast.portraits.front : cast.portraits.left;
+    img.onerror = () => img.replaceWith(drawnPortrait(look, isId));
+    if (isId) { img.style.width = '80px'; img.style.height = '96px'; return img; }
+    const box = el('div', 'cast-frame' + (cast.short ? ' hop' : ''));
+    box.appendChild(img);
+    if (look.rentTie) box.appendChild(rentalTie());
+    return box;
+  }
+  /* Kapıdaki esnaftan kiralık kravat: mor, çizgili, etiketi üstünde */
+  function rentalTie() {
+    const g = new Grid(26, 40);
+    g.r(9, 0, 8, 6, '#6d3fa0'); g.r(10, 1, 6, 1, '#c9a8ea'); g.r(10, 6, 6, 2, '#4a2a70');
+    for (let i = 0; i < 26; i++) { const w = 5 + Math.floor(i / 5); g.r(13 - Math.ceil(w / 2), 8 + i, w, 1, i % 7 < 3 ? '#8c5bc2' : '#5a3288'); }
+    [6, 4, 2].forEach((w, i) => g.r(13 - w / 2 - 1, 34 + i, w + 1, 1, '#5a3288'));
+    g.outline(INK);
+    g.r(17, 9, 8, 6, '#f1ead2'); g.r(17, 9, 8, 1, '#c33a30'); g.r(18, 11, 6, 1, '#6a6656'); g.r(18, 13, 4, 1, '#6a6656');
+    const c = gridCanvas(g, 52, 80, 'rent-tie');
+    c.title = 'Kiralık kravat';
+    return c;
+  }
   function portrait(look, opts) {
     const isId = !!opts && opts.size === 'kimlik';
+    const cast = look && look.cast && (FVD.CAST_CATALOG || []).find((c) => c.id === look.cast);
+    if (cast) return castPortrait(cast, look, isId);
     if (!look || !SPRITES.includes(look.sprite)) return drawnPortrait(look, isId);
     const img = document.createElement('img');
     img.className = 'px sprite portrait' + (isId ? ' portrait-id' : '');
@@ -562,6 +590,8 @@
     d.appendChild(ph);
     const f = el('div', 'id-fields');
     const nm = field('ADI SOYADI', card.name);
+    // Kimlik dar: uzun adda parantez içi düşer, fişte ve sicilde tam yazar
+    if (String(card.name).length > 26) nm.lastChild.textContent = card.name.replace(/\s*\(.*\)/, '');
     if (String(card.name).length > 22) { nm.lastChild.style.fontSize = '12px'; nm.lastChild.style.whiteSpace = 'nowrap'; }
     f.appendChild(nm);
     f.appendChild(field('KİMLİK NO', tcLink(card.tcNo)));
@@ -591,7 +621,8 @@
       f.appendChild(field('MİKTAR', n(s.fx.units, 0) + ' ' + s.fx.cur));
       f.appendChild(field('KUR', '1 ' + s.fx.cur + ' = ' + n(s.fx.rate, 2)));
       f.appendChild(field('TOPLAM', s.amountText, 'amount'));
-    } else f.appendChild(field('TUTAR', s.amountText, 'amount'));
+    } else if (s.type !== 'kasa') f.appendChild(field(s.type === 'donus' ? 'VADE SONU' : 'TUTAR', s.amountText, 'amount'));
+    (s.rows || []).forEach((r) => f.appendChild(field(r[0], r[1], 'purpose')));
     if (s.cashOut && s.type !== 'cekme') f.appendChild(field('ELDEN', obd(s.cashOut), 'cashout'));
     if (s.term) f.appendChild(field('VADE', s.term + ' AY'));
     if (s.incomeText) f.appendChild(field('GELİR', s.incomeText));
@@ -604,6 +635,48 @@
     d.appendChild(sg);
     d.appendChild(el('div', 'stamp-zone'));
     d.appendChild(uvLayer(s.handmade, 'ASIL EVRAK'));
+    d.appendChild(docBack());
+    return d;
+  }
+
+  /* Vergi tebligatı / fatura: UV'de sahte olan mührünü belli eder */
+  function bill(b) {
+    const d = doc('doc-income doc-bill', b.fake);
+    const h = el('div', 'slip-head');
+    h.appendChild(el('small', '', 'TAHSİLAT TEBLİGATI'));
+    h.appendChild(el('b', '', b.kind.toLocaleUpperCase('tr')));
+    d.appendChild(h);
+    const f = el('div', 'slip-fields');
+    [['ABONE NO', b.aboneNo], ['ANA PARA', obd(b.base)], ['SON ÖDEME', b.dueText], ['BARKOD', b.barcode]].forEach((r) => f.appendChild(field(r[0], r[1])));
+    d.appendChild(f);
+    const g = new Grid(100, 14), R = rngFrom(Number(b.barcode.slice(3, 10)) | 0);
+    for (let x = 2; x < 97;) { const w = 1 + Math.floor(R() * 3); g.r(x, 1, w, 12, INK); x += w + 1 + Math.floor(R() * 2); }
+    d.appendChild(gridCanvas(g, 200, 28, 'barcode'));
+    d.appendChild(uvLayer(b.fake, 'ASIL TEBLİGAT'));
+    d.appendChild(docBack());
+    return d;
+  }
+  /* Kiralık kasa: anahtar kartı ve içerik beyanı */
+  function keyCard(b) {
+    const d = doc('doc-key', false);
+    const g = new Grid(40, 16);
+    g.disc(8, 8, 6, '#c9a040'); g.disc(8, 8, 3, '#3a2f1c'); g.r(14, 6, 22, 4, '#c9a040'); g.r(14, 6, 22, 1, '#f3d77a'); g.r(28, 10, 3, 4, '#c9a040'); g.r(33, 10, 2, 3, '#c9a040');
+    g.outline(INK);
+    d.append(gridCanvas(g, 80, 32, 'key-art'), el('small', '', 'KASA ' + b.no), el('b', '', b.cardKey));
+    d.appendChild(uvLayer(false, 'ASIL KART'));
+    d.appendChild(docBack());
+    return d;
+  }
+  function declaration(b) {
+    const d = doc('doc-income doc-declare', false);
+    const h = el('div', 'slip-head');
+    h.appendChild(el('small', '', 'KİRALIK KASA ' + b.no));
+    h.appendChild(el('b', '', 'İÇERİK BEYANI'));
+    d.appendChild(h);
+    const list = el('ol', 'declare-list');
+    b.declared.forEach((t) => list.appendChild(el('li', '', t)));
+    d.append(list, el('small', 'declare-foot', 'Başka eşya yoktur, varsa da haberim yoktur.'));
+    d.appendChild(uvLayer(false, 'RESMÎ KÂĞIT'));
     d.appendChild(docBack());
     return d;
   }
@@ -902,6 +975,12 @@
     faction_net(g) { g.line(8, 3, 3, 12, IC.d); g.line(8, 3, 13, 12, IC.d); g.line(3, 12, 13, 12, IC.d); g.disc(8, 3, 2, IC.p); g.disc(3, 12, 2, '#ff9d42'); g.disc(13, 12, 2, IC.c); },
     fx_market(g) { g.r(1, 1, 1, 14, IC.d); g.r(1, 14, 14, 1, IC.d); g.line(3, 11, 6, 7, IC.g, 2); g.line(6, 7, 9, 9, IC.g, 2); g.line(9, 9, 13, 3, IC.g, 2); g.r(10, 2, 5, 2, IC.g); g.r(13, 2, 2, 5, IC.g); },
     compliance_db(g) { g.r(7, 2, 2, 12, IC.y); g.r(2, 3, 12, 1, IC.y); g.r(4, 14, 8, 1, IC.y); [[3], [12]].forEach((q) => { g.p(q[0], 5, IC.d); g.line(q[0], 5, q[0] - 2, 9, IC.d); g.line(q[0], 5, q[0] + 2, 9, IC.d); g.r(q[0] - 2, 9, 5, 2, IC.w); }); },
+    invest_desk(g) { g.r(1, 14, 14, 1, IC.d); [[2, 8, 5, IC.g], [5, 5, 6, IC.r], [8, 6, 6, IC.g], [11, 2, 7, IC.g]].forEach((q) => { g.r(q[0] + 1, q[1] - 1, 1, q[2] + 3, IC.w); g.r(q[0], q[1], 3, q[2], q[3]); }); },
+    obruk_news(g) { g.r(1, 2, 13, 12, IC.w); g.r(13, 4, 2, 10, IC.d); g.r(2, 3, 11, 2, IC.k); g.r(2, 6, 5, 5, IC.r); g.r(3, 7, 3, 2, '#ffb3ad'); [6, 8, 10].forEach((y) => g.r(8, y, 5, 1, IC.d)); g.r(2, 12, 11, 1, IC.d); },
+    insurance_hub(g) { for (let i = 0; i < 7; i++) g.r(8 - i, 2 + i, i * 2 + 1, 1, i % 2 ? IC.p : IC.pl); g.r(8, 1, 1, 13, IC.w); g.r(5, 13, 1, 2, IC.w); g.r(5, 14, 4, 1, IC.w); },
+    tax_portal(g) { g.r(3, 1, 10, 13, IC.w); for (let x = 3; x < 13; x += 2) g.r(x, 14, 1, 1, IC.w); [3, 5, 7].forEach((y) => g.r(5, y, 6, 1, IC.d)); g.r(5, 9, 6, 1, IC.r); [4, 6, 7, 9, 11].forEach((x) => g.r(x, 11, 1, 2, IC.k)); },
+    safe_vault_os(g) { g.r(1, 1, 14, 14, IC.d); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const c = [IC.g, IC.g, IC.y, IC.k, IC.g, IC.r, IC.y, IC.g, IC.k][y * 3 + x]; g.r(2 + x * 4 + (x > 0 ? 0 : 0), 2 + y * 4, 3, 3, c); g.p(4 + x * 4, 3 + y * 4, IC.w); } },
+    career_hub(g) { g.r(4, 1, 8, 7, IC.y); g.r(2, 2, 2, 4, IC.y); g.r(12, 2, 2, 4, IC.y); g.r(5, 2, 1, 4, '#ffe9a8'); g.r(6, 8, 4, 2, IC.y); g.r(7, 10, 2, 2, IC.y); g.r(4, 12, 8, 2, IC.p); g.r(4, 14, 8, 1, IC.k); },
     os(g) { g.r(1, 1, 14, 11, IC.d); g.r(2, 2, 12, 9, IC.k); g.disc(8, 6, 3, IC.p); g.r(7, 6, 3, 2, IC.k); g.r(6, 3, 3, 1, IC.pl); g.r(6, 12, 4, 2, IC.d); g.r(4, 14, 8, 1, IC.w); },
     rules(g) { g.r(1, 3, 7, 10, IC.w); g.r(8, 3, 7, 10, '#c9cfdb'); g.r(7, 3, 2, 11, IC.p); [5, 7, 9].forEach((y) => { g.r(2, y, 4, 1, IC.d); g.r(10, y, 4, 1, '#6f7a90'); }); g.r(11, 2, 2, 5, IC.r); },
     uv(g) { g.r(1, 6, 7, 4, IC.d); g.r(1, 6, 7, 1, IC.w); g.r(8, 4, 2, 8, IC.w); g.r(3, 5, 2, 1, IC.r); g.r(11, 5, 1, 6, '#7c6bff'); g.r(12, 4, 1, 8, '#7c6bff'); g.r(13, 3, 2, 10, '#7c6bff'); g.r(12, 7, 3, 2, IC.c); },
@@ -1192,6 +1271,6 @@
 
   installTextures();
   FVD.Art = { portrait, signature, idCard, slip, banknote, robberyNote, stampMark, stampTool, boothScene, faxHeader, logo,
-    glassCrack, slipper, qrCode, incomeDoc, pc, icon,
+    glassCrack, slipper, qrCode, incomeDoc, bill, keyCard, declaration, pc, icon,
     queueLed, bell, deskItem, ticket, bundle, money, preloaded, pile, paperBag, tapeRoll, cashBag, goblinFx, vaultScene, counterMachine };
 })();

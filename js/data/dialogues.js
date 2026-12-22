@@ -495,29 +495,16 @@
     partialQuit: ['Yok ya, eksik yatıracaksan vazgeçtim, temiz paralarımı geri ver!', '{toplam} getirdim, {gercek} yatacakmış. Bu hesabı evde de yapardım. İptal, temizleri geri alayım!'],
     partialFraud: ['Ne sahtesi kardeşim, matbaadan yeni çıktı... pardon, esnaftan aldım! İstersen 2.000’ini sana bırakayım?', 'Sahte mi? İmkânsız, daha mürekkebi kurumadı... yani, tertemiz para! Al şu 2.000’i, ikimiz de görmemiş olalım.'],
     purposeAsk: ['Bu parayı tam olarak ne için kullanacaksınız?', 'Fişteki amacı bir de sizden duyayım?'],
-    purposeAnswer: {
-      'Önceki kredinin taksiti': ['Öbür kredinin taksitini ödeyeceğim. Bununkini de bir sonraki öder, zincir kırılmasın.'],
-      'Buzdolabı içi': ['Buzdolabının içini dolduracağım. Işığı yanıyor, aydınlatacak bir şey yok.'],
-      'Düğün salonu': ['Salon için. Üç yüz kişi gelecek, on ikisini tanıyoruz. Pasta maket, masrafı gerçek.'],
-      'Araç muayenesi': ['Muayene için. Fren sağlam, silecek dualı. Usta listeyi ikinci sayfaya geçirdi.'],
-      'Kira depozitosu': ['Depozito. Ev sahibi parayı çok seviyor, evi o kadar değil.'],
-      'Diş tedavisi': ['İki dolgu, bir kanal. Dişçi “acımayacak” dedi, faturayı kastetmemiş.'],
-      'Zeytinyağı (5 litre)': ['Zeytinyağı dedim ya. İlk sıkım. Kasada ben de sıkıldım.'],
-      'Okul kaydı ve bağış': ['Kayıt ücretsiz, bağış gönüllü. Gönlümün tutarını onlar yazıyor.'],
-      'Kafe açılışı': ['Kafe için. Adı hazır, ampulleri sarkıttık. Kahve işini sonra öğreneceğiz.'],
-      'Kombi değişimi': ['Kombi için. Evde montla oturuyoruz, misafir gelince hemen gidiyoruz sanıyor.'],
-      'Telefon': ['Telefon alacağım. Eskisi yalnız hoparlörden konuşuyor, bütün mahalle dertlerimi biliyor.'],
-      'Tatil (iki gece)': ['İki gece tatil. Birinci gece dinleneceğiz, ikinci gece ekstreye bakacağız.'],
-      'Sünnet organizasyonu': ['Palyaço, araba konvoyu, pilav. Çocuğun tek isteği vardı: iptal.'],
-      'Dosya masrafı': ['Öbür bankanın dosya masrafına. Sizinki için de onlardan isteyeceğim.'],
-      'Kentsel dönüşüm payı': ['Bina yenilenecek. Eski daire üç odaydı, yenisi iki oda bir umut.'],
-      'Üniversite yurdu': ['Kızımın yurdu için. Dört kişilik odada altıncı kişi, manzara dolap.'],
-      'Avukat ücreti': ['Avukat için. Haklıyım, bunu ispatlamak saatlik ücretliymiş.'],
-      'Kedi ameliyatı': ['Kedim için. O şu an evde, hiçbir şeyden haberi yok, benim koltuğumda.'],
-      'Koltuk takımı': ['Koltuk için. Eskisine oturan kalkamıyor. Kaynanam hâlâ orada.'],
-      'Aidat borcu': ['Aidat borcum için. Asansörden adımı sildirmek istiyorum, zaten asansör de çalışmıyor.'],
-      'Motorlu kurye başlangıcı': ['Motor için. Ehliyet var, kask var, eksik olan altındaki araç.']
-    },
+    purposeAnswer: [
+      '{amac}, fişte yazdığı gibi. Fişe yalan yazmam, yer dar.', '{amac} için. Eşe dosta sordum, hepsi “bankaya git” dedi.', '{amac} diyelim. Kalan olursa haber veririm, kalmaz.',
+      '{amac}. Lüks değil, gecikmiş ihtiyaç. Faizi lüks.', '{amac} işte. Ertelendikçe pahalandı, ben de geldim.'
+    ],
+    purposeGood: [
+      '{amac}. Defterim burada: siparişler hazır, eksik olan bir tek makine.', '{amac} için. Hesabını yaptım, kendini aylar içinde ödüyor. Ben de o arada çay içiyorum.', '{amac}. Müşteri kapıda bekliyor, ben sizde bekliyorum. Hangisi daha kısa sürer?'
+    ],
+    purposeBad: [
+      '{amac}! Riski yok, çünkü riskini hesaplayan da yok. Vizyon bu.', '{amac} dedim ya. Rakamları sormayın, onlar heyecanı öldürüyor.', '{amac}. Garantisi var: bana bunu anlatan çocuk yemin etti.'
+    ],
     incomeAsk: ['Geliriniz bu takside yetecek mi, planınız ne?', 'Taksiti hangi gelirle çevireceksiniz?'],
     incomeAnswer: [
       'Aylık {taksit} OBD, değil mi? Maaş belgede yazıyor. Kalanıyla da nefes alırız, o da masraflı.',
@@ -562,6 +549,8 @@
       'Bankacı mısın yoksa pazarlamacı mı? İstemiyorum, başka bir şey de sorma!',
       'Bakın şubenin orta yerinde bağıracağım şimdi, sadece işimi görün!'
     ],
+    policyAccept: ['Poliçe mi? Olsun, çekmecede durur. Çekmece de sigortalı mı?', 'Yaz gitsin. Başıma gelmezse sana kızarım, gelirse şirkete.', 'Tamam, ekle. Küçük yazıları sen oku, bana hüznünü anlat.'],
+    policyReject: ['Sigorta mı? Benim tek teminatım kötü bir hafızam.', 'Yok, almayayım. Başıma gelecek varsa gelsin, sıra numarası alsın.', 'İstemem. Korkutup satmak pazarcının işiydi, siz ne ara öğrendiniz?'],
     tea: ['Bir çay ikram edeyim, soluklanın.'],
     teaReply: [
       'Çay mı? Bankadan ilk kez karşılıksız bir şey alıyorum. Karşılıksız, değil mi?',

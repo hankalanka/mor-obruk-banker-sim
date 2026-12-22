@@ -18,6 +18,7 @@
   let run = 0;               // yeni oyunda eski zamanlayıcıları geçersiz kılar
   let toastTimer = 0;
   let pendingSay = null;     // giriş animasyonu biterken gösterilecek söz
+  let badges = [];            // aynı anda kazanılan rozetler tek bildirimde
   let openedPerks = [];      // aynı anda açılan perkler tek bildirimde toplanır
   let rbTab = 'gunluk';
   let isTransitioning = false;   // gişe <-> ObrukOS geçişi sürüyor: girdiler kilitli
@@ -118,7 +119,7 @@
       sub = code.invalidReason || (code.type === 'REJECT' ? 'Red gerekçeli' : offer && code.status !== 'ACCEPTED' ? 'Müşteriye sun' : 'Damgaya hazır');
     } else if (c && (game.dialogue.state.override === 'FORCE_REJECT' || game.spoken() === 'red')) { cls = 'reject'; head = 'SÖZLÜ RET'; sub = 'REDDET damgası yeter'; }
     else if (c && c.offline) { cls = 'ready'; head = 'HATA 503'; sub = 'Kodsuz damga serbest'; }
-    else if (c && game.isComplex(c)) { cls = 'need'; head = 'KOD GEREKLİ'; sub = 'ObrukOS’ta üret (TAB)'; }
+    else if (c && game.isComplex(c)) { cls = 'need'; head = { yatirim: 'SERTİFİKA', vergi: 'MAKBUZ', kasa: 'KASA KODU' }[c.slip.type] || 'KOD'; head += ' GEREKLİ'; sub = 'ObrukOS’ta üret (TAB)'; }
     if (due && cls !== 'reject' && (!code || cls === 'ready')) {
       if (ready) { cls = 'cash'; sub = 'Poşette ' + dots(ready) + ' OBD'; head = head || 'NAKİT HAZIR'; }
       else if (!head || cls === 'ready') { cls = 'need'; sub = dots(due) + ' OBD hazırla (S)'; head = head || 'NAKİT GEREKLİ'; }
@@ -149,7 +150,8 @@
     if (code) line('code', (code.invalidReason ? '✖ ' : '✓ ') + code.code);
     if (s.fxSpike > 1) line('fx', '! KUR SIÇRADI');
     if (unread) line('mail', '✉ ' + unread + ' yeni ileti');
-    if (c && game.isComplex(c) && !code) line('credit', c.slip.type === 'doviz' ? '↗ Döviz onayı bekliyor' : '▤ Kredi dosyası bekliyor');
+    if (c && game.isComplex(c) && !code) line('credit', { doviz: '↗ Döviz onayı bekliyor', yatirim: '↗ Yatırım talimatı bekliyor', vergi: '▤ Fatura bekliyor', kasa: '▤ Kasa ziyareti bekliyor' }[c.slip.type] || '▤ Kredi dosyası bekliyor');
+    if (os && os.freshNews()) line('mail', '▣ ' + os.freshNews() + ' yeni haber');
     if (!lines.length) line('idle', 'ObrukOS v4.04 — Paranız bizde.');
     lines.length = Math.min(lines.length, 3);
     $('pc-status').replaceChildren(...lines, el('span', 'pc-cta', 'TIKLA VEYA TAB'));
@@ -413,6 +415,8 @@
     if (c.robberyNote) place(Art.robberyNote(c.robberyNote), 240, 180);
     if (c.incomeDoc) place(Art.incomeDoc(c.incomeDoc), 20, 240);
     if (c.slip) place(Art.slip(c.slip), 304, 18);
+    if (c.bill) place(Art.bill(c.bill), 16, 236);
+    if (c.box) { place(Art.declaration(c.box), 16, 236); place(Art.keyCard(c.box), 60, 474); }
     if (c.idCard) place(Art.idCard(c.idCard), 2, 30);
     c.notes.forEach((n, i) => place(Art.banknote(n), ...NOTE_SPOTS[i % NOTE_SPOTS.length]));
     place(Art.ticket(c.ticketNo, c.ticketLabel), 612, 24);
@@ -687,7 +691,8 @@
     const texts = {
       yakalandi: 'Soyguncu yakalandı! Ödül ' + signed(r.earned), kacti: r.back ? 'Söz tutulmadı: müşteri gitti, ' + money(r.back) + ' geri alındı.' : r.decision === 'walkout' ? (r.wronged ? 'Müşteri gitti. Haklıydı, Yönetim −5.' : 'Müşteri evrakı kapıp gitti.') : 'Soyguncu ret damgasını kabullenip kaçtı. Ödül yok.',
       rusvet: 'Kimse bir şey görmedi. Şimdilik.', esnetme: 'Kural esnetildi. Denetim riski birikti.' + (r.extra ? ' Gelir ' + signed(r.extra) : ''), firsat: 'Red geçerli, ama karşı teklifle kurtarılabilirdi.' + (r.extra ? ' Kaçan fırsat ' + signed(r.extra) : ''),
-      onaylandi: 'Onaylandı. Prim ' + signed(r.earned), sayim: 'Teslim edilen tutar tutmadı!', ihbar: 'Güvenlik devraldı. Ödül ' + signed(r.earned), diyalog: 'İşlem tamam.'
+      onaylandi: 'Onaylandı. Prim ' + signed(r.earned), sayim: 'Teslim edilen tutar tutmadı!', ihbar: 'Güvenlik devraldı. Ödül ' + signed(r.earned), diyalog: 'İşlem tamam.',
+      donus: r.storm ? '' : r.commission ? 'Yatırımcı memnun. Komisyon ' + signed(r.commission) : 'Vade kapandı. Komisyon yok, sitem var.', tahsilat: 'Tahsilat tutarı yanlış!'
     };
     if (r.earned) later(350, () => Audio.play('coin'));
     const text = texts[r.outcome] || (r.earned ? 'Doğru işlem. Prim ' + signed(r.earned) + (r.proven ? ' (kanıtlı)' : '') : '');
@@ -781,7 +786,7 @@
     const box = el('div', 'stats');
     [['Hizmet verilen müşteri', s.served], ['Doğru işlem', s.correct], ['Hata', s.mistakes], ['Kabul edilen teklif', s.offers + ' (' + s.upsells + ' upsell)'], ['Kapıyı çarpan', s.walkouts], ['Yakalanan sahtecilik', s.fakesCaught],
       ['Yakalanan soyguncu', s.robbersCaught], ['Kabul edilen zarf', s.bribes], ['Jaharia / YGC / Yönetim', s.factions.jaharia + ' / ' + s.factions.ygc + ' / ' + s.factions.yonetim],
-      ['Banka kârına katkı', money(s.bankProfit)], ['Toplam kazanç', money(s.totalEarned)], ['Son bakiye', money(s.cash)]].forEach(([k, v]) => {
+      ['Banka kârına katkı', money(s.bankProfit)], ['Toplam kazanç', money(s.totalEarned)], ['Son bakiye', money(s.cash)], ['Yönetilen yatırım (kariyer)', money(game.career.state.stats.managed)]].forEach(([k, v]) => {
       const r = el('div', 'srow');
       r.append(el('span', '', k), el('span', '', String(v)));
       box.append(r);
@@ -884,6 +889,20 @@
       if (p.answer === 'dolandirici') restartClass(btnSecurity, 'pulse', 4000);
       hud();
     },
+    storm(d) {
+      later(motionOff() ? 300 : 900, () => {
+        Audio.play('glassThud');
+        Audio.play('shout');
+        restartClass(booth, 'punch', 250);
+        restartClass(desk, 'shake', 260);
+        showToast('ŞUBE BASILDI! ' + d.customer.name + ', ' + d.portfolio.code + ' sertifikasının hesabını soruyor.', 4600);
+      });
+    },
+    settled() { os.refresh(); },
+    policySold(p) { Audio.play('coin'); showToast('Poliçe satıldı: ' + p.name + '. Prim ' + signed(p.premium), 3000); },
+    osPolicy() { renderChoices(); },
+    seri(d) { later(1300, () => { Audio.play('coin'); showToast('SERİ MEMUR PRİMİ: 10 doğru işlem, ' + signed(d.amount), 3000); }); },
+    badge(b) { badges.push(b); if (badges.length === 1) later(1700, () => { const list = badges; badges = []; Audio.play('perk'); showToast('ROZET KAZANILDI — ' + list.map(x => x.name).join(' · ') + '. ObrukOS › Kariyer’de duvara asıldı.', 4200); }); },
     seized(c) {
       surface.querySelectorAll('.doc[data-fake="1"]').forEach(d => d.remove());
       const slip = surface.querySelector('.doc-slip');
@@ -1028,7 +1047,7 @@
   };
   function showTantrum(d) {
     const face = customerBox.querySelector('img');
-    if (face && face.src.includes('_sol')) face.src = face.src.replace('_sol', '_sag');
+    if (face) face.src = face.src.replace('_sol.', '_sag.').replace('_left.', '_right.');
     if (d.type === 'cam') {
       Audio.play(d.blocked ? 'thud' : 'glass');
       restartClass(booth, 'punch', 250);
@@ -1046,11 +1065,17 @@
     slip.append(note);
   }
 
+  const CAREER_KEY = 'mor-obruk-kariyer';
+  const careerStore = {
+    load() { try { return JSON.parse(localStorage.getItem(CAREER_KEY)); } catch (e) { return null; } },
+    save(state) { try { localStorage.setItem(CAREER_KEY, JSON.stringify(state)); } catch (e) { /* depolama kapalı */ } }
+  };
   function newGame() {
     run += 1;
     releaseStamp();
     endCrt();
     openedPerks = [];
+    badges = [];
     faxPending = false;
     clearTimeout(toastTimer);
     toast.classList.add('hidden');
@@ -1063,7 +1088,7 @@
     drawer.classList.remove('open', 'pinned');
     desk.classList.remove('shake', 'quake');
     busy = false;
-    game = FVD.Game.engine = Engine.create({ content: Content, emit: (type, data) => { if (handlers[type]) handlers[type](data); } });
+    game = FVD.Game.engine = Engine.create({ content: Content, store: careerStore, emit: (type, data) => { if (handlers[type]) handlers[type](data); } });
     os.reset();
     os.hide();
     hideFax();

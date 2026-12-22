@@ -1,4 +1,4 @@
-/* MOR OBRUK BANKASI — ObrukOS masaüstü kabuğu ve 10 uygulama (OBRUK_OS_SPEC.md) */
+/* MOR OBRUK BANKASI — ObrukOS masaüstü kabuğu ve ilk 10 uygulama (OBRUK_OS_SPEC.md); v2.0'ın 6 uygulaması osApps2.js'te */
 (function () {
   'use strict';
   const FVD = globalThis.FVD;
@@ -38,7 +38,7 @@
     const tasks = el('div');
     tasks.id = 'os-tasks';
     let ui, toastTimer = 0, queryTimer = 0;
-    const seenApps = new Set(['doc_scanner', 'customer_crm', 'ledger_audit', 'obruk_mail', 'vault_accounting', 'obruk_notes']);
+    const seenApps = new Set(['doc_scanner', 'customer_crm', 'ledger_audit', 'obruk_mail', 'vault_accounting', 'obruk_notes', 'career_hub']);
     const G = () => host.game(), S = () => G().state, OS = () => G().os, cust = () => S().customer;
 
     const wm = FVD.WindowManager.create({ desktop, tasks, scale: host.scale, onChange: () => { if (ui && S().dayInfo) renderIcons(); }, area: { w: 1280, h: 676 } });
@@ -51,11 +51,11 @@
     });
 
     function freshUi() {
-      ui = {
+      ui = Object.assign(FVD.OSApps2.BLANK(), {
         doc: 'id', crm: 'kimlik', crmTc: '', crmInput: '', crmBusy: false, sig: null, sigWarn: false, ledgerFilter: 'hepsi', ledgerSeen: false,
         mail: ui ? ui.mail : 'gelen', mailSel: null, vault: ui ? ui.vault : 'gun', comp: 'masak', compTc: '', tool: 'APPROVE', studio: null, reason: null,
         fxCur: 'LAV', fxUnits: '', fxRate: '', fxReason: null, fxSeen: true, notes: 'kanit'
-      };
+      });
     }
 
     /* ---------- ortak bileşenler ---------- */
@@ -215,10 +215,12 @@
         const A = 'doc_scanner', id = c.idCard, sl = c.slip, inc = c.incomeDoc;
         const defs = [['id', 'Kimlik'], ['slip', sl && sl.type === 'doviz' ? 'Döviz Fişi' : 'İşlem Fişi']];
         if (inc) defs.push(['income', 'Gelir Belgesi']);
+        if (c.bill) defs.push(['bill', 'Fatura']);
+        if (c.box) defs.push(['box', 'Anahtar & Beyan']);
         if (c.notes.length) defs.push(['notes', 'Banknot']);
         if (!defs.some(d => d[0] === ui.doc)) ui.doc = 'id';
         add(body, tabs(ui.doc, defs, t => { ui.doc = t; }));
-        const fake = (id && id.handmade) || (sl && sl.handmade) || c.notes.some(n => n.fake);
+        const fake = (id && id.handmade) || (sl && sl.handmade) || c.notes.some(n => n.fake) || !!(c.bill && c.bill.fake);
         const uvText = !c.uvScanned ? '⚠ UV TARANMADI — Gişede UV ışıkla kontrol et' : fake ? '✖ UV TESPİTİ: SAHTE / TAHRİFATLI!' : '✓ UV DOĞRULANDI: TEMİZ';
         const uv = add(el('div', 'os-note os-uv ' + (!c.uvScanned ? 'warn' : fake ? 'danger' : 'ok')), el('span', '', uvText));
         if (c.uvScanned && fake) add(uv, flagButton('uv.result', 'UV sonucu', 'SAHTE', A));
@@ -234,7 +236,8 @@
           if (sl.fx) {
             add(body, field('Miktar', dots(sl.fx.units) + ' ' + sl.fx.cur, { app: A }), field('Fişteki Kur', fixed(sl.fx.rate), { app: A, key: 'slip.rate' }),
               field('Fiş Toplamı', tl(sl.fx.total), { app: A, key: 'slip.total' }));
-          } else add(body, field('Tutar', sl.amountText, { app: A, key: 'slip.amount' }));
+          } else if (sl.type !== 'kasa') add(body, field('Tutar', sl.amountText, { app: A, key: 'slip.amount' }));
+          (sl.rows || []).forEach(r => add(body, field(r[0], r[1], { app: A })));
           if (sl.cashOut && sl.type !== 'cekme') add(body, field('Elden Ödenecek', tl(sl.cashOut), { app: A }));
           if (sl.term) add(body, field('Vade', sl.term + ' ay', { app: A, key: 'slip.term' }));
           if (sl.purpose) add(body, field('Amaç', sl.purpose, { app: A, key: 'slip.purpose' }));
@@ -243,9 +246,14 @@
         } else if (ui.doc === 'income' && inc) {
           add(body, field('Ad Soyad', inc.name, { app: A }), field('İşveren', inc.employer, { app: A, key: 'income.employer' }),
             field('Beyan Geliri', inc.amountText, { app: A, key: 'income.declared' }), field('Dönem', inc.period, { app: A }));
+        } else if (ui.doc === 'bill' && c.bill) {
+          const b = c.bill;
+          add(body, field('Tür', b.kind, { app: A }), field('Abone No', b.aboneNo, { app: A }), field('Ana Para', tl(b.base), { app: A }), field('Son Ödeme', b.dueText, { app: A }), field('Barkod', b.barcode, { app: A }));
+        } else if (ui.doc === 'box' && c.box) {
+          add(body, field('Kasa No', c.box.no, { app: A }), field('Anahtar Seri No', c.box.cardKey, { app: A, key: 'key.serial' }), ...c.box.declared.map((t, i) => field('Beyan ' + (i + 1), t, { app: A })));
         } else {
           const count = G().vault.state.counted;
-          if (sl && sl.type === 'yatirma') {
+          if (sl && G().bringsCash(c)) {
             add(body, count ? field('Makine Sayımı', tl(count.total), { app: A, key: 'count.result' }) : note('warn', '⚠ SAYILMADI — Kasa odasındaki makineden geçirin (S)'));
             const part = c.partial;
             if (part) add(body, note(part.answer === 'durust' ? 'ok' : 'danger', 'FLAG_PARTIAL_COUNTERFEIT · Toplam ' + tl(part.total) + ' = ' + tl(part.fake) + ' sahte + ' + tl(part.real) + ' gerçek.' + (part.answer === 'durust' ? ' Fiş düzeltildi.' : part.answer ? '' : ' Gişede müşteriye sorun.')));
@@ -368,7 +376,8 @@
         OS().state.intel = 0;
         if (!needCustomer(body)) return;
         const c = cust();
-        if (c.slip.type === 'doviz') return add(body, empty('Döviz işlemi Piyasa & Kur Monitörü’nden yürür.'));
+        const elsewhere = { doviz: 'Döviz işlemi Piyasa & Kur Monitörü’nden yürür.', yatirim: 'Yatırım talimatı ObrukBorsa’dan yürür.', vergi: 'Fatura ve vergi Vergi Portalı’ndan yürür.', kasa: 'Kasa ziyareti Kiralık Kasa uygulamasından yürür.' }[c.slip.type];
+        if (elsewhere) return add(body, empty(elsewhere));
         if (!G().isComplex(c)) return add(body, empty('Basit nakit işlemi: kod gerekmez. Kontrol edip gişede damgalayın.'));
         if (c.offline) return add(body, note('warn', 'HATA 503 tutanağı: bu müşteride kod aranmaz, gişede damgalayın.'));
         if (!isCurrent()) return add(body, note('warn', 'Önce müşterinin sicilini sorgulayın.'), btn('os-btn primary', 'SİCİLİ SORGULA', () => search(c.tcNo)));
@@ -501,6 +510,12 @@
       }
     };
 
+    const v2 = FVD.OSApps2.create({
+      el, add, btn, field, section, note, empty, tabs, stat, meter, tl, dots, money, pct, clock, parseNum, toast, flagButton, reasonButton, makeReject, codeCard, made, openApp, Audio, Content,
+      ui: () => ui, G, S, OS, cust, refresh: refreshAll, icons: () => renderIcons()
+    });
+    Object.assign(apps, v2);
+
     function reasonButton(r, selected, pick) {
       const proven = OS().state.matched.some(m => m.reasonId === r.id);
       return btn('os-reason' + (selected ? ' sel' : '') + (proven ? ' proven' : ''), r.name, () => { pick(); Audio.play('click'); refreshAll(); });
@@ -584,20 +599,23 @@
       renderIcons();
     }
     function unread() { return S().messages.filter(m => !m.read).length; }
+    const freshNews = () => G().market.visible(S().minute, OS().state.serverOutage503).filter(n => !n.read).length;
+    const WORK = { invest_desk: 'yatirim', tax_portal: 'vergi', safe_vault_os: 'kasa' };      // gişedeki iş hangi uygulamada
     function renderIcons() {
       const s = S();
       icons.replaceChildren(...OSLogic.APPS.map((a, i) => {
         const locked = s.day < a.day, fresh = !locked && a.day > 1 && !seenApps.has(a.id);
         const b = btn('os-icon' + (locked ? ' locked' : '') + (wm.isOpen(a.id) ? ' open' : '') + (fresh ? ' new' : ''), '', () => openApp(a.id));
         b.dataset.app = a.id;
-        b.title = locked ? 'Merkez Şube Yetkisi Gün ' + a.day + '’te tanımlanacak.' : a.title + ' (Alt+' + ((i + 1) % 10) + ')';
+        b.title = locked ? 'Merkez Şube Yetkisi Gün ' + a.day + '’te tanımlanacak.' : a.title + ' ' + (i < 10 ? '(Alt+' + ((i + 1) % 10) + ')' : '');
         add(b, Art.icon(a.id), el('span', 'os-icon-label', locked ? 'GÜN ' + a.day : a.label));
         const badge = (text, cls) => add(b, el('span', 'os-badge' + (cls ? ' ' + cls : ''), text));
         if (a.id === 'obruk_mail' && unread()) badge(unread(), 'red');
         else if (a.id === 'ledger_audit' && cust() && cust().slip && !ui.ledgerSeen) badge('•', 'blue');
         else if (a.id === 'credit_engine' && !locked && OS().state.intel) badge('•', 'blue');
         else if (a.id === 'fx_market' && !locked && !ui.fxSeen) badge('!', 'red');
-       
+        else if (a.id === 'obruk_news' && !locked && freshNews()) badge(freshNews(), 'red');
+        else if (WORK[a.id] && !locked && cust() && cust().slip && cust().slip.type === WORK[a.id] && !OS().state.activeDecisionCode) badge('•', 'blue');
         return b;
       }));
     }
@@ -625,16 +643,19 @@
       if (!c) return;
       const p = c.payload, offer = c.type === 'COUNTER' || c.type === 'UPSELL';
       codeSlot.textContent = c.code + (c.invalidReason ? ' ✖' : '');
-      const kind = { APPROVE: 'Standart onay', COUNTER: 'Karşı teklif', UPSELL: 'Upsell', FX: 'Döviz onayı', REJECT: 'Resmi red' }[c.type];
+      const kind = { APPROVE: 'Standart onay', COUNTER: 'Karşı teklif', UPSELL: 'Upsell', FX: 'Döviz onayı', REJECT: 'Resmi red', INVEST: 'Yatırım sertifikası', TAX: 'Tahsilat makbuzu', SAFE: 'Kasa erişimi' }[c.type];
       const rows = [['Tür', kind]];
       if (c.type === 'FX') rows.push(['Miktar', dots(p.units) + ' ' + p.cur], ['Kur', fixed(p.rate)], ['Toplam', tl(p.total)]);
-      else if (c.type === 'REJECT') rows.push(['Gerekçe', F.REASONS.concat(F.FX_REASONS).find(r => r.id === p.rejectReasonId).name], ['Kanıt', p.proven ? 'VAR' : 'YOK']);
+      else if (c.type === 'INVEST') rows.push(['Tutar', tl(p.amount)], ['Risk', Math.round(p.risk) + ' / 100'], ['Dağılım', Object.keys(p.alloc).map(id => FVD.Market.byId(id).ticker).join(', ')]);
+      else if (c.type === 'TAX') rows.push(['Vergi', p.kind], ['Tahsilat', tl(p.amount)]);
+      else if (c.type === 'SAFE') rows.push(['Kasa', p.box], ['X-Ray', p.scanned ? 'TARANDI' : 'ATLANDI']);
+      else if (c.type === 'REJECT') rows.push(['Gerekçe', F.reason(p.rejectReasonId).name], ['Kanıt', p.proven ? 'VAR' : 'YOK']);
       else if (!c.auto) rows.push(['Tutar', tl(p.amount)], ['Vade', p.termMonths + ' ay'], ['Taksit', tl(p.monthlyPayment)], ['DTI', pct(p.dti)], ['Tahmini prim', '+' + dots(p.estimatedBonus)]);
       rows.push(['Durum', c.invalidReason || (offer && c.status !== 'ACCEPTED' ? 'Gişede müşteriye sunun' : 'Damgaya hazır')]);
       codeCardBox.replaceChildren(el('h4', '', c.code), ...rows.map(([k, v]) => add(el('p', ''), el('span', '', k), el('b', '', v))));
     }
     function renderStart() {
-      startMenu.replaceChildren(el('h4', '', 'ObrukOS v4.04'), ...OSLogic.APPS.filter(a => S().day >= a.day).map(a => btn('os-btn', a.title, () => { startMenu.classList.add('hidden'); openApp(a.id); })),
+      startMenu.replaceChildren(el('h4', '', 'ObrukOS v2.0 (yama 4.04)'), ...OSLogic.APPS.filter(a => S().day >= a.day).map(a => btn('os-btn', a.title, () => { startMenu.classList.add('hidden'); openApp(a.id); })),
         el('p', 'os-dim os-build', 'Mor Obruk Bankası ' + Content.GAME_VERSION),
         el('p', 'os-dim', 'TAB gişe · Alt+1..9 uygulama · ESC pencereyi kapat'), btn('os-btn', host.soundOn() ? 'Ses: açık' : 'Ses: kapalı', () => { host.sound(); renderStart(); }));
     }
@@ -667,7 +688,7 @@
       clearTimeout(queryTimer);
       ui = null;
       freshUi();
-      ['credit_engine', 'faction_net', 'fx_market', 'compliance_db'].forEach(id => seenApps.delete(id));
+      ['credit_engine', 'faction_net', 'fx_market', 'compliance_db', 'invest_desk', 'obruk_news', 'insurance_hub', 'tax_portal', 'safe_vault_os'].forEach(id => seenApps.delete(id));
       OSLogic.APPS.forEach(a => wm.close(a.id));
     }
     function key(e) {                     // true: tuş tüketildi
@@ -676,7 +697,7 @@
       return false;
     }
     freshUi();
-    return { show, hide, reset, newCustomer, refresh: () => { if (!root.classList.contains('hidden')) refreshAll(); }, key, openApp, unread, copy, wm, spike: () => { ui.fxSeen = false; }, prefill: tc => { ui.crmInput = tc; } };
+    return { show, hide, reset, newCustomer, refresh: () => { if (!root.classList.contains('hidden')) refreshAll(); }, key, openApp, unread, freshNews, copy, wm, spike: () => { ui.fxSeen = false; }, prefill: tc => { ui.crmInput = tc; } };
   }
 
   FVD.ObrukOS = { create };

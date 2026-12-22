@@ -2,8 +2,9 @@
 (function () {
   'use strict';
   const FVD = (globalThis.FVD = globalThis.FVD || {});
-  const PREFIX = { APPROVE: 'KRD', COUNTER: 'CT', UPSELL: 'UP', FX: 'DVZ', REJECT: 'RED' };
-  const COMPLEX = ['kredi', 'yapilandirma', 'doviz'];
+  const PREFIX = { APPROVE: 'KRD', COUNTER: 'CT', UPSELL: 'UP', FX: 'DVZ', REJECT: 'RED', INVEST: 'YAT', TAX: 'VER', SAFE: 'KAS' };
+  const COMPLEX = ['kredi', 'yapilandirma', 'doviz', 'yatirim', 'vergi', 'kasa'];
+  const CREDIT = ['kredi', 'yapilandirma'];
   // Yeni uygulama eklemek için tek satır yeter: { id, title, label, day, win:[x,y,g,y], render(body) }.
   // Kısayolu masaüstüne kendiliğinden dizilir. net: HATA 503'te kapanır.
   const APPS = [
@@ -16,7 +17,13 @@
     { id: 'faction_net', title: 'Fraksiyon & İtibar Ağı', label: 'Fraksiyon', day: 2, win: [330, 50, 760, 570] },
     { id: 'fx_market', title: 'Piyasa & Kur Monitörü', label: 'Kur Monitör', day: 3, net: true, win: [520, 30, 680, 600] },
     { id: 'compliance_db', title: 'Kara Liste & Hukuk/İhbar', label: 'Kara Liste', day: 4, net: true, win: [520, 60, 640, 520] },
-    { id: 'obruk_notes', title: 'ObrukNot', label: 'ObrukNot', day: 1, win: [640, 100, 480, 460] }
+    { id: 'obruk_notes', title: 'ObrukNot', label: 'ObrukNot', day: 1, win: [640, 100, 480, 460] },
+    { id: 'invest_desk', title: 'ObrukBorsa & Yatırım Yönetimi', label: 'ObrukBorsa', day: 2, net: true, win: [440, 16, 770, 610] },
+    { id: 'obruk_news', title: 'ObrukHaber & Piyasa Dedikoduları', label: 'ObrukHaber', day: 2, win: [200, 40, 560, 560] },
+    { id: 'insurance_hub', title: 'Sigorta & Paket Stüdyosu', label: 'Sigorta', day: 3, win: [560, 40, 620, 590] },
+    { id: 'tax_portal', title: 'Vergi & Fatura Portalı', label: 'Vergi Portalı', day: 5, net: true, win: [560, 36, 620, 580] },
+    { id: 'safe_vault_os', title: 'Kiralık Kasa & Envanter', label: 'Kiralık Kasa', day: 6, win: [440, 30, 760, 590] },
+    { id: 'career_hub', title: 'Kariyer, İstatistik & Rozetler', label: 'Kariyer', day: 1, win: [330, 40, 720, 580] }
   ];
 
   /* api: { rng, emit, customer(), rules(), day(), fxRate(cur), base:number } */
@@ -25,7 +32,7 @@
     const state = {
       osClipboard: null, serverOutage503: false, unreadMailCount: 0,
       discoveredFlags: new Set(), evidenceTray: [], matched: [],
-      activeDecisionCode: null, silentReportFiled: false, reveals: {}, intel: 0
+      activeDecisionCode: null, silentReportFiled: false, reveals: {}, intel: 0, policy: null, policyTried: new Set()
     };
 
     function reset() {
@@ -36,6 +43,8 @@
       state.silentReportFiled = false;
       state.reveals = {};
       state.intel = 0;
+      state.policy = null;
+      state.policyTried.clear();
     }
     function discover(flagId) {
       if (!flagId || state.discoveredFlags.has(flagId)) return;
@@ -104,9 +113,9 @@
       });
     }
 
+    const serial = prefix => 'OBR-' + prefix + '-' + (1000 + Math.floor(api.rng() * 9000));
     function setCode(type, payload) {
-      const prefix = type === 'APPROVE' && api.customer().slip.type === 'yapilandirma' ? 'KAS' : PREFIX[type];
-      const code = { code: 'OBR-' + prefix + '-' + (1000 + Math.floor(api.rng() * 9000)), type, payload, status: 'READY', invalidReason: null };
+      const code = { code: serial(PREFIX[type]), type, payload, status: 'READY', invalidReason: null };
       payload.code = code.code;
       state.activeDecisionCode = code;
       api.emit('osCode', code);
@@ -114,7 +123,7 @@
     }
     function createOffer(type, o) {
       const c = api.customer();
-      if (!c || !c.slip || !c.file || c.slip.type === 'doviz' || !COMPLEX.includes(c.slip.type)) return null;
+      if (!c || !c.slip || !c.file || !CREDIT.includes(c.slip.type)) return null;
       const terms = type === 'APPROVE' ? { amount: c.requestedAmount, term: c.requestedTerm, packages: [], collateral: false } : o;
       const q = quote(terms);
       return setCode(type, {
@@ -128,12 +137,16 @@
       const old = state.activeDecisionCode;
       if (!old) return;
       const next = createOffer(old.type, { amount, term, packages: old.payload.packages, collateral: old.payload.requiresCollateral });
-      if (next) next.payload.estimatedBonus = Math.min(next.payload.estimatedBonus, old.payload.estimatedBonus);
+      if (!next) return;
+      next.payload.estimatedBonus = Math.min(next.payload.estimatedBonus, old.payload.estimatedBonus);
+      if (old.payload.policies && state.policy && state.policy.linked === old.code) {      // pazarlıkta poliçe teklifte kalır
+        next.payload.policies = old.payload.policies.slice();
+        state.policy.linked = state.policy.code = next.code;
+      }
     }
     function createReject(reasonId) {
       const c = api.customer();
-      const known2 = F.REASONS.concat(F.FX_REASONS).some(r => r.id === reasonId);
-      if (!c || !c.slip || !COMPLEX.includes(c.slip.type) || !known2) return null;
+      if (!c || !c.slip || !COMPLEX.includes(c.slip.type) || !F.reason(reasonId)) return null;
       return setCode('REJECT', { offerType: 'REJECT', rejectReasonId: reasonId, proven: state.matched.some(m => m.reasonId === reasonId) });
     }
     function createFx(cur, units) {
@@ -141,6 +154,48 @@
       if (!c || !c.slip || c.slip.type !== 'doviz' || !(units > 0)) return null;
       const rate = api.fxRate(cur);
       return setCode('FX', { offerType: 'FX', cur, units, rate, total: Math.round(units * rate) });
+    }
+    /* Yatırım sertifikası: paranın tamamı dağıtılmış olmalı. alloc: { enstrüman: OBD } */
+    function createInvest(alloc) {
+      const c = api.customer();
+      if (!c || !c.invest) return null;
+      const clean = {}, M = FVD.Market;
+      Object.keys(alloc).forEach(id => { if (M.byId(id) && alloc[id] > 0) clean[id] = Math.round(alloc[id]); });
+      const total = Object.keys(clean).reduce((t, id) => t + clean[id], 0);
+      if (total !== c.requestedAmount) return null;
+      return setCode('INVEST', { offerType: 'INVEST', amount: total, alloc: clean, risk: M.riskOf(clean), crypto: (clean.CRYPTO_OBC || 0) / total, asked: state.reveals.riskProfile || null });
+    }
+    function createTax(total) {
+      const c = api.customer();
+      if (!c || !c.bill || !(total > 0)) return null;
+      return setCode('TAX', { offerType: 'TAX', kind: c.bill.kind, amount: Math.round(total) });
+    }
+    function createSafe() {
+      const c = api.customer();
+      if (!c || !c.box) return null;
+      return setCode('SAFE', { offerType: 'SAFE', box: c.box.no, scanned: c.box.scanned });
+    }
+    /* Poliçe: gişede ayrıca sorulur. attach: kod varsa ona bağlanır (karşı teklif ve upsell'de tek cevap verilir) */
+    function policyContext() {
+      const code = state.activeDecisionCode;
+      return { crypto: code && code.type === 'INVEST' ? code.payload.crypto : 0, profile: state.reveals.riskProfile || null };
+    }
+    const policyFit = id => FVD.BankOps.policyFit(id, api.customer(), policyContext());
+    function createPolicy(id, attach) {
+      const c = api.customer(), B = FVD.BankOps, p = B.policy(id), code = state.activeDecisionCode;
+      if (!c || !c.slip || !p || state.policyTried.has(id) || policyFit(id).blocked) return null;
+      const linked = attach && code && !code.invalidReason && ['APPROVE', 'COUNTER', 'UPSELL', 'INVEST'].includes(code.type) ? code : null;
+      if (attach && !linked) return null;
+      const offer = linked && ['COUNTER', 'UPSELL'].includes(linked.type) && linked.status === 'READY';
+      state.policy = { id, name: p.name, premium: p.premium, code: linked ? linked.code : serial('SIG'), linked: linked ? linked.code : null, embedded: !!offer, status: 'READY' };
+      if (offer) {
+        linked.payload.policies = [id];
+        const pay = linked.payload;                 // her ekleme ham şanstan hesaplanır, üst üste binmez
+        if (pay.bareChance == null) pay.bareChance = pay.acceptChance;
+        pay.acceptChance = F.clamp(pay.bareChance - p.resistance + policyFit(id).bonus / 3, 0.05, 0.95);
+      }
+      api.emit('osPolicy', state.policy);
+      return state.policy;
     }
     /* Diyalogla doğan karar: kod sistem tarafından otomatik kesilir */
     function autoCode(type) {
@@ -166,7 +221,7 @@
     }
 
     return {
-      state, reset, discover, mark, isMarked, known, quote, createOffer, reviseOffer, createReject, createFx, autoCode,
+      state, reset, discover, mark, isMarked, known, quote, createOffer, reviseOffer, createReject, createFx, createInvest, createTax, createSafe, createPolicy, policyFit, autoCode,
       invalidateFx, canReport, fileReport
     };
   }
