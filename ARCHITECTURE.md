@@ -530,3 +530,10 @@ Art ekleri: yukarıdakiler + `goblinFx() bell() queueLed(no)`.
 - **Miras:** `over` olayı `legacy` ve `runId` taşır; main.js farkı `obruk_meta`ya yazar, aynı koşu iki kez miras bırakmaz. Dükkân yeni kariyer ekranındadır.
 - **Çay molası:** 12:30'da `hq.tea.due`; gişe boşalınca `openTea()` → `drinkTea(ids)`.
 - **Olaylar:** `UPGRADE_NODE_BOUGHT`, `GOAL_COMPLETED`, `CONTRACT_SETTLED`, `EQUITY_PURCHASED`, `SCANDAL_TRIGGERED`, `TEA_BREAK_OPENED`, `voteResult`, `bossResult`, `ownerSaved`, `assisted`, `guarded`, `overtime`, `billWarning`.
+
+## 33. v0.60: ses kimliği ve ambiyans (`OBRUK_OS_V3_ENDGAME_SPEC.md` §6)
+
+- **Mırıltı:** `Audio.playVoiceBlip(profil)`; dokuz profil `Audio.VOICES` içinde. `main.js` `typeFrame` metni saniyede 42 harf akıtır, 2-3 harfte bir çağırır. Profil `voiceOf(customer)`: özel karakter kendi sesi, kadro kişiliğine göre (PARANOID/SHADY, SWEET/CALM, CHAOTIC/ARROGANT). Yazılmamış harfler `.untyped` ile yer tutar; `#bubble-text.textContent` her an metnin tamamıdır. Baloncuğa tıklamak metni tamamlar. Hareket efektleri kapalıyken metin bir anda gelir, mırıltı yoktur. `erlik` profili hazırdır, karakter henüz oyunda değildir.
+- **Ambiyans:** `setAmbience(bool)` mesaiyle açılıp kapanır, `setMuffled(bool)` arka kasada uğultu süzgecini 180'den 95 Hz'e indirir. Veri yolu kazancı 0,028. Ses kapatma ikisini de susturur; menüdeki “Mırıltı ve Ambiyans” ayrı bir tercihtir (`mor-obruk-ambiyans`).
+- **Efektler:** `sfx_newspaper_flip`, `sfx_stop_loss_trigger`, `sfx_upgrade_buy`, `sfx_tea_sip`, `sfx_scandal_gavel`.
+- **Olay:** `TUTORIAL_STEP_DONE` { step }.

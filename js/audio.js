@@ -3,7 +3,7 @@
   'use strict';
   const FVD = (globalThis.FVD = globalThis.FVD || {});
 
-  const STORE_KEY = 'fvd-muted';
+  const STORE_KEY = 'fvd-muted', ATMOS_KEY = 'mor-obruk-ambiyans';
   const MASTER = 0.6;
   const EPS = 0.0001;      // üstel rampalar sıfıra inemez
   const MAX_VOICES = 14;   // aşılırsa en eski ses kesilir
@@ -668,6 +668,7 @@
         master.connect(comp);
         comp.connect(ctx.destination);
         noiseBuf = makeNoise();
+        applyAmbience();
       }
       resume();
     } catch (e) {
@@ -703,10 +704,97 @@
     } catch (e) { /* ses hatası oyunu asla durdurmaz */ }
   }
 
+  /* ---------- Karakter mırıltıları: daktilo metni akarken 2-3 harfte bir, 45-75 ms ---------- */
+  // [dalga, Hz, ± oynama]
+  const VOICES = {
+    jahrein: ['sawtooth', 135, 22], burhi: ['triangle', 110, 10], swaggy: ['square', 185, 30], alper: ['sawtooth', 265, 45], burak: ['triangle', 215, 25], erlik: ['sawtooth', 100, 14],
+    cekingen: ['square', 160, 12], yumusak: ['sine', 310, 18], sert: ['sawtooth', 240, 26]
+  };
+  const VOICE_VOL = { sawtooth: 0.1, square: 0.075, triangle: 0.2, sine: 0.17 };   // kulağa eşit gelsin diye dalgaya göre
+  function playVoiceBlip(profile) {
+    try {
+      const p = VOICES[profile] || VOICES.yumusak;
+      if (!ctx || muted || !atmosphere || voices.size > MAX_VOICES - 5) return;      // efektlerin yerini çalmaz
+      resume();
+      const bus = ctx.createGain(), len = rand(0.045, 0.075), f = p[1] + rand(-p[2], p[2]);
+      bus.connect(master);
+      const v = { name: 'mirilti', bus: bus, live: new Set(), t: ctx.currentTime + 0.003 };
+      voices.add(v);
+      tone(v, { f: f, to: f * rand(0.9, 1.08), glide: len, type: p[0], lp: p[0] === 'sine' ? 0 : 1500, vol: VOICE_VOL[p[0]], a: 0.006, hold: Math.max(0.005, len - 0.036), dec: 0.03 });
+    } catch (e) { /* ses hatası oyunu asla durdurmaz */ }
+  }
+
+  /* ---------- Lo-fi bürokrasi ambiyansı: klima ve floresan uğultusu, uzaktan klavye ve zil ---------- */
+  const AMBIENCE_GAIN = 0.028, HUM_CUT = 180, HUM_CUT_VAULT = 95, FAR_CUT = 1700, FAR_CUT_VAULT = 260;
+  let atmosphere = readAtmosphere(), ambienceWanted = false, muffled = false, room = null, farTimer = 0;
+  function readAtmosphere() { try { return storage().getItem(ATMOS_KEY) !== '0'; } catch (e) { return true; } }
+  function buildRoom() {
+    const bus = ctx.createGain(), hum = ctx.createBiquadFilter(), far = ctx.createBiquadFilter(), air = ctx.createBufferSource(), airGain = ctx.createGain();
+    bus.gain.value = 0;
+    hum.type = far.type = 'lowpass';
+    hum.frequency.value = muffled ? HUM_CUT_VAULT : HUM_CUT;
+    far.frequency.value = muffled ? FAR_CUT_VAULT : FAR_CUT;
+    air.buffer = noiseBuf;
+    air.loop = true;
+    airGain.gain.value = 7;                       // 180 Hz altında gürültüden az şey kalır, süzmeden önce açılır
+    air.connect(airGain); airGain.connect(hum);
+    const nodes = [air];
+    [[50, 'triangle', 0.55], [100, 'sawtooth', 0.4], [150, 'sine', 0.2]].forEach(function (h) {      // floresan balastı
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = h[1];
+      o.frequency.value = h[0];
+      g.gain.value = h[2];
+      o.connect(g); g.connect(hum);
+      nodes.push(o);
+    });
+    hum.connect(bus); far.connect(bus); bus.connect(master);
+    nodes.forEach(function (n) { n.start(); });
+    return { bus: bus, hum: hum, far: far };
+  }
+  // Uzaktan sesler: çoğu zaman klavye, arada zil ya da telefon
+  function farSound() {
+    clearTimeout(farTimer);
+    farTimer = setTimeout(function () {
+      if (!room || !audible()) return;
+      try {
+        const bus = ctx.createGain();
+        bus.connect(room.far);
+        const v = { name: 'uzak', bus: bus, live: new Set(), t: ctx.currentTime + 0.01 }, roll = Math.random();
+        voices.add(v);
+        if (roll < 0.72) { let at = 0; for (let i = 0, n = 5 + Math.floor(rand(0, 9)); i < n; i++) { noise(v, { at: at, f: rand(1100, 1900), q: 1.6, vol: rand(2.2, 4.2), a: 0.001, dec: 0.03 }); at += rand(0.07, 0.24); } }
+        else if (roll < 0.9) chime(v, 0, 990, 2.1, 0.7);
+        else [0, 0.5].forEach(function (at) { tone(v, { at: at, f: 620, type: 'triangle', vol: 1.7, a: 0.01, hold: 0.26, dec: 0.08, vib: 22, vibDepth: 60 }); });
+      } catch (e) { /* ses hatası oyunu asla durdurmaz */ }
+      farSound();
+    }, rand(3500, 11000));
+  }
+  const audible = function () { return ambienceWanted && atmosphere && !muted; };
+  function applyAmbience() {
+    try {
+      if (!ctx) return;
+      if (audible() && !room) room = buildRoom();
+      if (!room) return;
+      const t = ctx.currentTime, ease = function (param, value, k) { param.cancelScheduledValues(t); param.setTargetAtTime(value, t, k); };
+      ease(room.bus.gain, audible() ? AMBIENCE_GAIN : 0, audible() ? 0.6 : 0.12);
+      ease(room.hum.frequency, muffled ? HUM_CUT_VAULT : HUM_CUT, 0.12);
+      ease(room.far.frequency, muffled ? FAR_CUT_VAULT : FAR_CUT, 0.12);
+      if (audible()) farSound(); else clearTimeout(farTimer);
+    } catch (e) { /* ses hatası oyunu asla durdurmaz */ }
+  }
+  /* on: mesai sürüyor. Arka kasada setMuffled(true) sesi duvarın arkasına alır */
+  function setAmbience(on) { if (ambienceWanted === !!on) return; ambienceWanted = !!on; applyAmbience(); }
+  function setMuffled(on) { if (muffled === !!on) return; muffled = !!on; applyAmbience(); }
+  function setAtmosphere(on) {
+    atmosphere = !!on;
+    try { storage().setItem(ATMOS_KEY, atmosphere ? '1' : '0'); } catch (e) { /* depolama kapalı */ }
+    applyAmbience();
+  }
+
   function setMuted(m) {
     muted = !!m;
     writeMuted();
     if (muted) Array.from(voices).forEach(silence);
+    applyAmbience();
   }
 
   FVD.Audio = {
@@ -714,6 +802,12 @@
     init: init,
     play: play,
     stop: stop,
+    playVoiceBlip: playVoiceBlip,
+    VOICES: VOICES,
+    setAmbience: setAmbience,
+    setMuffled: setMuffled,
+    setAtmosphere: setAtmosphere,
+    hasAtmosphere: function () { return atmosphere; },
     setMuted: setMuted,
     isMuted: function () { return muted; },
     toggleMuted: function () { setMuted(!muted); return muted; }

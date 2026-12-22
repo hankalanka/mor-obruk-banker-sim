@@ -17,6 +17,7 @@
   let zTop = 10, scale = 1;
   let run = 0;               // yeni oyunda eski zamanlayıcıları geçersiz kılar
   let toastTimer = 0;
+  let speaker = null;        // baloncuktaki kişi: mırıltısı buna göre seçilir
   let pendingSay = null;     // giriş animasyonu biterken gösterilecek söz
   let badges = [];            // aynı anda kazanılan rozetler tek bildirimde
   let openedPerks = [];      // aynı anda açılan perkler tek bildirimde toplanır
@@ -210,9 +211,43 @@
     moodBox.querySelector('i').style.width = (patience || 0) + '%';
     if (mood) { booth.dataset.mood = mood; customerBox.dataset.mood = mood; } else { delete booth.dataset.mood; delete customerBox.dataset.mood; }
   }
+  /* Daktilo: metin harf harf belirir, karakterin mırıltısı eşlik eder. Kalan harfler görünmez durur, baloncuk zıplamaz */
+  const TYPE_SPEED = 42;                         // harf/sn
+  const SPECIAL_VOICE = { jahrein: 'jahrein', burhi: 'burhi', swaggy: 'swaggy', swaggyFakir: 'swaggy', alper: 'alper', burak: 'burak', erlik: 'erlik' };
+  const MOOD_VOICE = { PARANOID: 'cekingen', SHADY: 'cekingen', SWEET: 'yumusak', CALM: 'yumusak', CHAOTIC: 'sert', ARROGANT: 'sert' };
+  let typing = null;
+  function voiceOf(c) {
+    if (!c) return 'yumusak';
+    if (SPECIAL_VOICE[c.special]) return SPECIAL_VOICE[c.special];
+    const cast = c.castId && FVD.CAST_CATALOG.find(x => x.id === c.castId);
+    return cast ? MOOD_VOICE[cast.personality] : c.robberyNote ? 'cekingen' : 'sert';
+  }
+  function finishTyping() {
+    if (!typing) return;
+    typing.shown.textContent = typing.text;
+    typing.rest.textContent = '';
+    typing = null;
+  }
+  function typeFrame(now) {
+    if (!typing) return;
+    if (bubble.classList.contains('hidden') || !overlay.classList.contains('hidden')) return finishTyping();
+    const t = typing, n = Math.min(t.text.length, Math.floor((now - t.from) / 1000 * TYPE_SPEED));
+    if (n <= t.at) return;
+    const letters = t.text.slice(t.at, n).replace(/[^\p{L}\d]/gu, '').length;
+    t.at = n;
+    t.shown.textContent = t.text.slice(0, n);
+    t.rest.textContent = t.text.slice(n);
+    t.due -= letters;
+    if (letters && t.due <= 0) { t.due = 2 + Math.round(Math.random()); if (!game.state.inVault && !osOpen()) Audio.playVoiceBlip(t.voice); }
+    if (n >= t.text.length) typing = null;
+  }
   function say(name, text) {
+    const box = $('bubble-text'), shown = el('span', ''), rest = el('span', 'untyped', text);
     $('bubble-name').textContent = name;
-    $('bubble-text').textContent = text;
+    box.replaceChildren(shown, rest);
+    box.scrollTop = 0;
+    typing = { text: String(text), shown, rest, at: 0, due: 0, from: performance.now(), voice: voiceOf(speaker) };
+    if (motionOff()) finishTyping();
     bubble.classList.remove('hidden');
   }
 
@@ -361,6 +396,7 @@
   }
   function exitVault() { if (!isTransitioning) game.leaveVault(); }
   function onVaultClosed(d) {
+    Audio.setMuffled(false);
     const due = game.cashDue();
     showBag();
     hud();
@@ -665,6 +701,7 @@
   /* ---------- müşteri ---------- */
   function onCustomer({ customer: c, messy, factor, quick }) {
     busy = true;
+    speaker = c;
     hideFax();
     clearDesk();
     os.newCustomer();
@@ -862,10 +899,10 @@
     if (lesson) tutorial.start();
   }
   function menuScreen() {
-    const p = el('div', 'panel');
+    const p = el('div', 'panel menu');
     p.append(Art.logo(), el('h1', '', Content.GAME.title), el('h2', '', Content.GAME.branch), el('p', '', Content.GAME.tagline),
       ...(saves.load('auto') ? [] : [lines(Content.GAME.intro)]), el('p', 'disclaimer', Content.GAME.disclaimer),
-      actions(...menuButtons()), actions(lessonButton(), motionButton()), el('span', 'build-menu', Content.GAME_VERSION));
+      actions(...menuButtons()), actions(lessonButton(), soundscapeButton(), motionButton()), el('span', 'build-menu', Content.GAME_VERSION));
     showOverlay(p);
   }
   function menuButtons() {
@@ -874,6 +911,11 @@
     list.push(auto && auto.day > 1 ? sure('btn-alt', 'YENİ KARİYER', 'OTOMATİK KAYIT SİLİNİR. EMİN MİSİNİZ?', careerScreen) : button(auto ? 'btn-alt' : 'btn-main', 'YENİ KARİYER', () => { Audio.init(); Audio.play('click'); careerScreen(); }));
     if (any) list.push(button('btn-alt', 'KAYIT SLOTLARI', () => { Audio.play('click'); slotScreen(menuScreen); }));
     return list;
+  }
+  function soundscapeButton() {
+    const label = () => 'MIRILTI VE AMBİYANS: ' + (Audio.hasAtmosphere() ? 'AÇIK' : 'KAPALI');
+    const b = button('btn-alt', label(), () => { Audio.init(); Audio.setAtmosphere(!Audio.hasAtmosphere()); b.textContent = label(); Audio.play('click'); });
+    return b;
   }
   function lessonButton() {
     const label = () => '1. GÜN EĞİTİMİ: ' + (saves.meta.tutorialDone ? 'KAPALI' : 'AÇIK');
@@ -999,6 +1041,7 @@
   /* ---------- motor olayları ---------- */
   const handlers = {
     day(d) {
+      Audio.setMuffled(false);
       busy = false;
       pendingSay = null;
       hideFax();
@@ -1021,7 +1064,9 @@
       if (!d.restored && saves.save('auto', game.snapshot())) dispatch('GAME_SAVED', { slot: 'auto' });
       if (game.state.paper && !d.restored) paperScreen(d.info, () => briefScreen(d.info)); else briefScreen(d.info);
     },
-    shift() { Audio.play('beep'); controls(); },
+    shift() { Audio.play('beep'); Audio.setAmbience(true); controls(); },
+    VAULT_OPENED() { Audio.setMuffled(true); },
+    TUTORIAL_STEP_DONE() { Audio.play('beep'); },
     clock() { clock(); if (game.state.inVault) room.time(); },
     hud,
     vault() { if (game.state.inVault) room.render(); },
@@ -1206,6 +1251,7 @@
       controls();
     },
     report() {
+      Audio.setAmbience(false);
       hideFax();
       Audio.play('cash');
       hud();
@@ -1213,6 +1259,8 @@
       reportScreen();
     },
     over(d) {
+      Audio.setAmbience(false);
+      Audio.setMuffled(false);
       os.hide();
       hud();
       controls();
@@ -1266,6 +1314,10 @@
   /* data: kayıt; verilirse menü yerine o sabah açılır */
   function newGame(data) {
     run += 1;
+    typing = null;
+    speaker = null;
+    Audio.setAmbience(false);
+    Audio.setMuffled(false);
     releaseStamp();
     endCrt();
     openedPerks = [];
@@ -1314,6 +1366,7 @@
   btnApprove.addEventListener('click', () => holdStamp('onay'));
   btnReject.addEventListener('click', () => holdStamp('red'));
   btnUv.addEventListener('click', toggleUv);
+  bubble.addEventListener('click', finishTyping);
   $('btn-sip').addEventListener('click', () => { if (!busy) game.sip(); });
   $('btn-calc').addEventListener('click', toggleCalc);
   $('btn-tidy').addEventListener('click', tidy);
@@ -1377,6 +1430,7 @@
   /* ---------- döngü ---------- */
   let last = performance.now();
   function frame(now) {
+    typeFrame(now);
     const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));   // sekme arkadayken zaman birikmesin
     last = now;
     const waitingFax = game.state.phase === 'closing' && !game.state.customer && (faxPending || !fax.classList.contains('hidden'));
@@ -1402,6 +1456,7 @@
   $('btn-sip').querySelector('.sip-art').append(Art.espresso());
   tutorial = FVD.Tutorial.create({
     stage, scale: () => scale, game: () => game, os: () => os, busy: () => busy || isTransitioning, overlayOpen: () => !overlay.classList.contains('hidden'),
+    onStep: no => dispatch('TUTORIAL_STEP_DONE', { step: no }),
     onDone(skipped) { if (!game || game.state.phase === 'menu') return; saves.meta.tutorialDone = true; saves.saveMeta(); if (skipped && game.state.phase === 'shift') showToast('Eğitim kapatıldı. Genelge klasöründeki (G) İşlem Rehberi hep açık.', 3200); }
   });
   $('build-tag').textContent = $('os-build').textContent = Content.GAME_VERSION;

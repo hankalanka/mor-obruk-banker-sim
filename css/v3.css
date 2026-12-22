@@ -138,3 +138,12 @@
 #vault .vt-autoband { position: absolute; left: 1122px; top: 128px; width: 144px; min-height: 34px; padding: 2px 4px; font-size: 12px; background: #6d4c93; border-color: #c9a8ea #35214e #35214e #c9a8ea; }
 #vault .vt-autoband:disabled { background: #57564c; border-color: #8a897c #2e2d27 #2e2d27 #8a897c; color: #cfc5a6; }
 #vault .vt-autoband.hidden { display: none; }
+
+/* ================= v0.60: daktilo ================= */
+.untyped { opacity: 0; }
+#bubble { cursor: pointer; }
+.panel:not(.wide):not(.brief) .actions .btn-alt { padding: 6px 14px; }
+.panel.menu { width: 900px; padding: 10px 24px 12px; }
+.panel.menu .lines { margin: 5px 0; padding: 6px 12px; }
+.panel.menu .lines p { margin-bottom: 5px; }
+.panel.menu .actions { margin-top: 9px; }

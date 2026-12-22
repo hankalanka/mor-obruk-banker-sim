@@ -4,7 +4,7 @@
   const FVD = globalThis.FVD;
   const LAST = 6;
 
-  /* host: { stage, scale(), game(), os(), busy(), overlayOpen(), onDone(skipped) } */
+  /* host: { stage, scale(), game(), os(), busy(), overlayOpen(), onStep(no), onDone(skipped) } */
   function create(host) {
     const root = document.createElement('div'), ring = document.createElement('div'), arrow = document.createElement('div'), card = document.createElement('div');
     const step = document.createElement('b'), text = document.createElement('p'), skip = document.createElement('button');
@@ -77,7 +77,7 @@
       root.classList.add('hidden');
       host.onDone(!!skipped);
     }
-    function next() { at += 1; praised = at === LAST ? performance.now() : 0; }
+    function next() { host.onStep(at + 1); at += 1; praised = at === LAST ? performance.now() : 0; }
     /* Motor olayları: sıradaki adımın olayı gelince ilerler */
     function event(type, data) {
       if (at < 0) return;
